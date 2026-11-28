@@ -921,6 +921,192 @@ body::before {
   font-variant-numeric: tabular-nums;
 }
 
+/* Player leaderboard and game-over surfaces reuse the dashboard glass, brand
+   accents, avatar treatment, and typography without changing the beamer list. */
+.shell--player .player-board-screen,
+.shell--player .player-end-screen {
+  display: grid;
+  place-items: center;
+}
+
+.shell--player .player-board-screen > .player-board__card,
+.shell--player .player-end-screen > .player-end__card {
+  width: min(760px, 100%);
+  margin-inline: auto;
+  border-color: color-mix(in srgb, var(--brand-cyan) 22%, var(--border));
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 58%
+    ),
+    var(--glass-card);
+}
+
+.shell--player .player-board__title,
+.shell--player .player-end__title {
+  margin: 0 0 var(--space-5);
+  text-align: center;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.shell--player .leaderboard--player {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+
+.shell--player .leaderboard--player .leaderboard__row {
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  min-height: 3.5rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--glass-raised) 76%, transparent);
+  box-shadow: var(--inset-light);
+  transition:
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.shell--player .leaderboard--player .leaderboard__row:hover {
+  border-color: var(--border-strong);
+  background: var(--glass-raised);
+  transform: translateY(-1px);
+}
+
+.shell--player .leaderboard--player .leaderboard__row--me {
+  border-color: color-mix(in srgb, var(--brand-cyan) 68%, var(--accent));
+  background: color-mix(in srgb, var(--accent) 14%, var(--glass-raised));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand-cyan) 18%, transparent),
+    var(--inset-light);
+}
+
+.shell--player .leaderboard--player .leaderboard__rank {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-3));
+  color: var(--brand-silver);
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell--player .leaderboard--player .leaderboard__who {
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.shell--player .leaderboard--player .player-avatar--sm {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  border-color: color-mix(in srgb, var(--brand-cyan) 24%, var(--border-strong));
+}
+
+.shell--player .leaderboard--player .leaderboard__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: var(--weight-card);
+}
+
+.shell--player .leaderboard--player .leaderboard__score {
+  padding: 0.4rem 0.7rem;
+  border: var(--hairline) solid color-mix(in srgb, var(--brand-cyan) 24%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-cyan) 8%, var(--bg-3));
+  color: var(--brand-cyan);
+  font-size: var(--type-body);
+  font-weight: var(--weight-score);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shell--player .player-end__avatar {
+  margin-bottom: var(--space-3);
+}
+
+.shell--player .player-end__avatar .player-avatar--lg {
+  width: clamp(4.5rem, 8vw, 6.5rem);
+  height: clamp(4.5rem, 8vw, 6.5rem);
+  border-color: color-mix(in srgb, var(--brand-cyan) 38%, var(--border-strong));
+  box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.shell--player .player-end__title {
+  margin-bottom: var(--space-2);
+}
+
+.shell--player .player-end__score {
+  width: fit-content;
+  margin: 0 auto var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: var(--hairline) solid color-mix(in srgb, var(--brand-cyan) 26%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-cyan) 8%, var(--bg-3));
+  color: var(--brand-silver);
+  font-size: var(--type-section);
+  font-weight: var(--weight-score);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell--player .leaderboard--player-end .leaderboard__row:nth-child(1) .leaderboard__rank {
+  background: color-mix(in srgb, var(--rarity-legendary) 22%, var(--bg-3));
+  color: var(--rarity-legendary);
+}
+
+.shell--player .leaderboard--player-end .leaderboard__row:nth-child(2) .leaderboard__rank {
+  background: color-mix(in srgb, var(--brand-silver) 16%, var(--bg-3));
+  color: var(--brand-silver);
+}
+
+.shell--player .leaderboard--player-end .leaderboard__row:nth-child(3) .leaderboard__rank {
+  background: color-mix(in srgb, var(--podium-bronze) 20%, var(--bg-3));
+  color: var(--podium-bronze);
+}
+
+.shell--player .player-end__card .join__actions {
+  margin-top: var(--space-5);
+}
+
+.shell--player .player-end__card .join__actions .btn {
+  min-width: min(15rem, 100%);
+}
+
+@media (max-width: 480px) {
+  .shell--player .player-board__card,
+  .shell--player .player-end__card {
+    padding: var(--space-4);
+    border-radius: var(--radius);
+  }
+
+  .shell--player .leaderboard--player .leaderboard__row {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .shell--player .leaderboard--player .leaderboard__score {
+    padding-inline: var(--space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell--player .leaderboard--player .leaderboard__row {
+    transition: none;
+  }
+}
+
 /* ---------- player avatar badge (Phase 6.8.3) ---------- */
 
 /*

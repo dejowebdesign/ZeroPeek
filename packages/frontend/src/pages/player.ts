@@ -679,14 +679,14 @@ const app: HTMLElement = appElement;
         'questions',
         el(
           'section',
-          { class: 'centered' },
+          { class: 'centered player-board-screen' },
           el(
             'div',
-            { class: 'card' },
-            el('h1', { class: 'join__title' }, 'Leaderboard'),
+            { class: 'card player-board__card' },
+            el('h1', { class: 'join__title player-board__title' }, 'Leaderboard'),
             el(
               'ol',
-              { class: 'leaderboard' },
+              { class: 'leaderboard leaderboard--player' },
               ...players.slice(0, 10).map((player, index) =>
                 el(
                   'li',
@@ -723,20 +723,20 @@ const app: HTMLElement = appElement;
         'lobby',
         el(
           'section',
-          { class: 'centered' },
+          { class: 'centered player-end-screen' },
           el(
             'div',
-            { class: 'card' },
+            { class: 'card player-end__card' },
             el(
               'div',
-              { class: 'lobby__me' },
+              { class: 'lobby__me player-end__avatar' },
               playerAvatar(session?.nickname ?? 'player', session?.avatar, { size: 'lg' }),
             ),
-            el('h1', { class: 'join__title' }, `You finished #${payload.rank}`),
-            el('p', { class: 'muted' }, `Final score: ${payload.score}`),
+            el('h1', { class: 'join__title player-end__title' }, `You finished #${payload.rank}`),
+            el('p', { class: 'muted player-end__score' }, `Final score: ${payload.score}`),
             el(
               'ol',
-              { class: 'leaderboard' },
+              { class: 'leaderboard leaderboard--player leaderboard--player-end' },
               ...payload.podium.map((player, index) =>
                 el(
                   'li',
