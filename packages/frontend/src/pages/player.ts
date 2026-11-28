@@ -114,6 +114,20 @@ function shell(
   });
 }
 
+/** Build the shared arena frame used by question, reveal, and leaderboard phases. */
+function gameplayScreen(...children: Node[]): HTMLElement {
+  return el(
+    'section',
+    { class: 'centered player-game player-arena', 'aria-label': 'Live quiz arena' },
+    ...children,
+  );
+}
+
+/** Active gameplay has its own branding and hides application navigation. */
+function renderGameplay(content: HTMLElement): void {
+  render(app, shell('questions', content, { hideBrand: true }));
+}
+
 interface StoredSession {
   gameId: string;
   playerId: string;
@@ -289,7 +303,19 @@ const app: HTMLElement = appElement;
             account ? null : field('Your name', nickname),
             message ? notice(message, 'info') : null,
             feedback,
-            el('div', { class: 'join__actions' }, submit),
+            el(
+              'div',
+              { class: 'join__actions join__account-actions' },
+              submit,
+              button('Sign in', {
+                variant: 'secondary',
+                onClick: () => location.assign('./auth.html#signin'),
+              }),
+              button('Register', {
+                variant: 'ghost',
+                onClick: () => location.assign('./auth.html#register'),
+              }),
+            ),
           ),
         ),
       ),
@@ -427,51 +453,38 @@ const app: HTMLElement = appElement;
 
     const me = loadSession();
     const myEntry = myBoardEntry();
-    render(
-      app,
-      shell(
-        'questions',
+    renderGameplay(
+      gameplayScreen(
+        playerHeader(me?.nickname ?? 'player', me?.avatar, myEntry),
         el(
-          'section',
-          { class: 'centered player-game player-arena', 'aria-label': 'Live quiz arena' },
-          playerHeader(me?.nickname ?? 'player', me?.avatar, myEntry),
+          'div',
+          { class: 'player-question' },
           el(
             'div',
-            { class: 'player-question' },
+            { class: 'player-question__card' },
             el(
               'div',
-              { class: 'player-question__card' },
+              { class: 'player-question__head' },
               el(
-                'div',
-                { class: 'player-question__head' },
-                el(
-                  'span',
-                  { class: 'player-question__topic' },
-                  el('span', { class: 'player-question__topic-icon', 'aria-hidden': 'true' }, '⚖'),
-                  // The wireframe asks for the quiz name here. `PlayerSync` carries
-                  // no quiz title, so the question's own category is shown when the
-                  // author set one; otherwise the type is named. Nothing is invented.
-                  question.category ?? (question.type === 'slide' ? 'Info' : 'Question'),
-                ),
-                el(
-                  'span',
-                  { class: 'player-question__counter' },
-                  `Question ${question.index + 1} of ${question.total}`,
-                ),
+                'span',
+                { class: 'player-question__topic' },
+                el('span', { class: 'player-question__topic-icon', 'aria-hidden': 'true' }, '⚖'),
+                question.category ?? (question.type === 'slide' ? 'Info' : 'Question'),
               ),
-              el('h2', { class: 'player-question__prompt' }, question.text),
-              el('div', { class: 'player-question__rule' }),
-              question.paused ? notice('The host paused the game.', 'info') : null,
-              input,
-              feedback,
+              el(
+                'span',
+                { class: 'player-question__counter' },
+                `Question ${question.index + 1} of ${question.total}`,
+              ),
             ),
-            // A slide carries no answer and no clock, so the ring is not drawn.
-            question.type === 'slide' || question.paused ? null : timerRing(question),
+            el('h2', { class: 'player-question__prompt' }, question.text),
+            el('div', { class: 'player-question__rule' }),
+            question.paused ? notice('The host paused the game.', 'info') : null,
+            input,
+            feedback,
           ),
+          question.type === 'slide' || question.paused ? null : timerRing(question),
         ),
-        // The header above carries the logo in its centre column, so the shell
-        // does not draw it a second time.
-        { hideBrand: true },
       ),
     );
   }
@@ -519,9 +532,11 @@ const app: HTMLElement = appElement;
     nickname: string,
     avatar: string | null | undefined,
     mine: PublicPlayer | null,
+    standings?: { rank: number; score: number },
   ): HTMLElement {
     const bar = myProgress ? levelProgress(myProgress.xp) : null;
-    const rank = mine ? currentBoard.indexOf(mine) + 1 : null;
+    const rank = standings?.rank ?? (mine ? currentBoard.indexOf(mine) + 1 : null);
+    const score = standings?.score ?? mine?.score;
     return el(
       'header',
       { class: 'player-head' },
@@ -570,12 +585,12 @@ const app: HTMLElement = appElement;
               el('span', { class: 'player-stat__value' }, `#${rank}`),
               el('span', { class: 'player-stat__label' }, 'Place'),
             ),
-        mine
+        score !== undefined
           ? el(
               'div',
               { class: 'player-stat' },
               el('span', { class: 'player-stat__icon', 'aria-hidden': 'true' }, '★'),
-              el('span', { class: 'player-stat__value' }, String(mine.score)),
+              el('span', { class: 'player-stat__value' }, String(score)),
               el('span', { class: 'player-stat__label' }, 'Points'),
             )
           : null,
@@ -595,33 +610,9 @@ const app: HTMLElement = appElement;
     );
   }
 
-  /** Show the player's own result for the revealed question. */
+  /** Show the player's own result without leaving the active gameplay layout. */
   function showResult(questionId: string, result: OwnResult): void {
     stopQuestionTimer();
-    if (result.outcome === 'skipped') {
-      render(
-        app,
-        shell(
-          'questions',
-          el(
-            'section',
-            { class: 'centered' },
-            el(
-              'div',
-              { class: 'card anim-slide-up' },
-              el('p', { class: 'notice notice--info' }, 'Question skipped'),
-              el(
-                'p',
-                { class: 'lobby__actions' },
-                chip('Not scored', 'muted', true),
-                chip(`Score ${result.score}`, 'accent'),
-              ),
-            ),
-          ),
-        ),
-      );
-      return;
-    }
     const tone =
       result.outcome === 'correct'
         ? 'notice--success'
@@ -633,35 +624,52 @@ const app: HTMLElement = appElement;
         ? `Correct! +${result.points}`
         : result.outcome === 'wrong'
           ? 'Wrong answer'
-          : 'No answer';
+          : result.outcome === 'skipped'
+            ? 'Question skipped'
+            : 'No answer';
     const outcomeChip =
       result.outcome === 'correct'
         ? chip('Correct', 'ok', true)
         : result.outcome === 'wrong'
           ? chip('Wrong', 'bad', true)
-          : chip('No answer', 'muted', true);
-    render(
-      app,
-      shell(
-        'questions',
+          : result.outcome === 'skipped'
+            ? chip('Not scored', 'muted', true)
+            : chip('No answer', 'muted', true);
+    const session = loadSession();
+    const question = currentQuestion?.id === questionId ? currentQuestion : null;
+    renderGameplay(
+      gameplayScreen(
+        playerHeader(session?.nickname ?? 'player', session?.avatar, myBoardEntry(), {
+          rank: result.rank,
+          score: result.score,
+        }),
         el(
-          'section',
-          { class: 'centered' },
+          'div',
+          { class: 'player-question player-question--feedback' },
           el(
             'div',
-            { class: 'card anim-slide-up' },
-            el('p', { class: `notice ${tone}` }, headline),
+            { class: 'player-question__card player-state-card anim-slide-up' },
+            question
+              ? el(
+                  'div',
+                  { class: 'player-question__head' },
+                  el('span', { class: 'player-question__topic' }, question.category ?? 'Question'),
+                  el(
+                    'span',
+                    { class: 'player-question__counter' },
+                    `Question ${question.index + 1} of ${question.total}`,
+                  ),
+                )
+              : null,
+            question ? el('h2', { class: 'player-question__prompt' }, question.text) : null,
+            el('div', { class: 'player-question__rule' }),
+            el('p', { class: `notice ${tone}`, role: 'status' }, headline),
             el(
-              'p',
-              { class: 'lobby__actions' },
+              'div',
+              { class: 'player-state-stats' },
               outcomeChip,
               chip(`Score ${result.score}`, 'accent'),
               chip(`Rank ${result.rank}`, 'cyan'),
-            ),
-            el(
-              'p',
-              { class: 'muted', style: { fontSize: '0.75rem' } },
-              `Question ${questionId.slice(0, 8)}`,
             ),
           ),
         ),
@@ -669,20 +677,20 @@ const app: HTMLElement = appElement;
     );
   }
 
-  /** Show the leaderboard. */
+  /** Show the server's leaderboard inside the active gameplay composition. */
   function showBoard(players: PublicPlayer[]): void {
     stopQuestionTimer();
+    currentBoard = players;
     const session = loadSession();
-    render(
-      app,
-      shell(
-        'questions',
+    renderGameplay(
+      gameplayScreen(
+        playerHeader(session?.nickname ?? 'player', session?.avatar, myBoardEntry()),
         el(
-          'section',
-          { class: 'centered player-board-screen' },
+          'div',
+          { class: 'player-question player-question--board' },
           el(
             'div',
-            { class: 'card player-board__card' },
+            { class: 'player-question__card player-state-card player-board__card' },
             el('h1', { class: 'join__title player-board__title' }, 'Leaderboard'),
             el(
               'ol',
@@ -794,6 +802,8 @@ const app: HTMLElement = appElement;
         break;
       case 'reveal':
         if (sync.question && sync.answer?.result) {
+          currentQuestion = sync.question;
+          currentPrior = sync.answer;
           showResult(sync.question.id, sync.answer.result);
         } else if (sync.question) {
           showQuestion(sync.question, sync.answer);
