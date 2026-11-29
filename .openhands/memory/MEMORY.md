@@ -715,3 +715,14 @@ when unsupported).
   **`BACKEND_PORT`**; curl-Login braucht `x-csrf-token` aus `GET /api/auth/me`.
 - **QR-Scannbarkeit belastbar prüfen:** Modulmatrix 8× rendern und mit `jsqr` (fremder
   Decoder) zurücklesen. Das eigene `qrcode-generator` zurückzulesen ist ein Zirkelschluss.
+
+## i18n (Phase 6.16, PR #83)
+- Vertrag: `packages/shared/src/language.ts` (`Language`, `DEFAULT_LANGUAGE='de'`, `LANGUAGES`,
+  `LANGUAGE_NAMES`, `isLanguage`, `normaliseLanguage`). Frontend-Laufzeit: `frontend/src/i18n.ts`
+  (`apply`/`t`/`onLanguageChange`/`currentLanguage`); Katalog `messages.ts` typisiert ⇒ fehlender
+  EN-Key = Typecheck-Fehler, Laufzeit-Fallback DE → Key.
+- `users.language` ist die einzige Ablage. `PUT /api/profile/language` (Spieler-Session) und
+  `PUT /api/host/language` (**`requireStaff`**, nicht `requireAdmin`) — Konto-ID immer aus der Session.
+- `apply()` setzt `<html lang>` in JEDEM Aufruf, auch im No-op (erster Boot = Default).
+- Settings-Seite ist `settings.html`/`pages/settings.ts`; Host-Sprachwahl sitzt in der Kopfzeile
+  (`languageSelect()`, Klasse `.input--compact`).
