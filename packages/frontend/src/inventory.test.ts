@@ -59,7 +59,10 @@ function stubFetch(routes: Route[]): Call[] {
   return calls;
 }
 
-const ME = { user: { id: 'p1', username: 'alice', role: 'PLAYER' }, csrfToken: 'csrf-token' };
+const ME = {
+  user: { id: 'p1', username: 'alice', role: 'PLAYER', language: 'en' },
+  csrfToken: 'csrf-token',
+};
 
 const ITEM = {
   id: 'ethan_visor',
@@ -273,7 +276,8 @@ describe('inventory page', () => {
     ]);
     await bootInventory();
 
-    expect(APP().textContent).toContain('Player sign-in');
+    // A signed-out visitor has no account, so the default language applies.
+    expect(APP().textContent).toContain('Spieler-Anmeldung');
     expect(calls.some((call) => /\/api\/inventory$/.test(call.url))).toBe(false);
   });
 });

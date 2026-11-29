@@ -45,8 +45,13 @@ function stubFetch(
   return calls;
 }
 
+/**
+ * The admin session. `language: 'en'` is deliberate: the surface now renders in
+ * the account's own language (Phase 6.16), and these tests assert the English
+ * wording. It also proves the session value reaches the renderer.
+ */
 const ADMIN_ME = {
-  user: { id: 'a1', username: 'root', role: 'ADMIN' },
+  user: { id: 'a1', username: 'root', role: 'ADMIN', language: 'en' },
   csrfToken: 'csrf-token',
 };
 

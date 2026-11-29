@@ -9,11 +9,17 @@
  * Tests F (listeners) and G (connection status) of the phase brief live here.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BACKGROUND_CATALOGUE, BACKGROUND_CHOICES, RANDOM_BACKGROUND } from '@zeropeek/shared';
+import {
+  BACKGROUND_CATALOGUE,
+  BACKGROUND_CHOICES,
+  RANDOM_BACKGROUND,
+  type HostReveal,
+  type HostState,
+} from '@zeropeek/shared';
 
-import type { HostReveal, HostState } from '@zeropeek/shared';
+import { apply } from './i18n.js';
 
 import {
   attachHostHandlers,
@@ -213,7 +219,16 @@ describe('hostActions', () => {
 });
 
 describe('connection status', () => {
-  it('labels each status', () => {
+  afterEach(() => apply('de'));
+
+  it('labels each status in the active language', () => {
+    // The label is translated, so the test pins the catalogue rather than the
+    // English wording: German is the default, English is the option (Phase 6.16).
+    expect(connectionStatus('connected').label).toBe('Verbunden');
+    expect(connectionStatus('reconnecting').label).toBe('Neuverbindung …');
+    expect(connectionStatus('offline').label).toBe('Verbindung verloren');
+
+    apply('en');
     expect(connectionStatus('connected').label).toBe('Connected');
     expect(connectionStatus('reconnecting').label).toBe('Reconnecting…');
     expect(connectionStatus('offline').label).toBe('Connection lost');

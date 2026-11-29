@@ -7,6 +7,22 @@
 
 import { el, render } from './dom.js';
 import { ApiError } from './api.js';
+import { t } from './i18n.js';
+import type { MessageKey } from './messages.js';
+
+/**
+ * The server error codes the interface can explain itself. Anything not listed
+ * falls back to the server's own message, which is already user-safe (the global
+ * handler never leaks a stack trace, SQL or a secret).
+ */
+const TRANSLATED_ERRORS: Readonly<Record<string, MessageKey>> = {
+  unauthorized: 'error.unauthorized',
+  forbidden: 'error.forbidden',
+  not_found: 'error.notFound',
+  invalid: 'error.validation',
+  rate_limited: 'error.rateLimited',
+  conflict: 'error.conflict',
+};
 
 /**
  * The ZeroPeek wordmark: the logo asset on its own.
@@ -33,7 +49,7 @@ export function brand(options: { href?: string } = {}): HTMLElement {
   if (options.href) {
     return el(
       'a',
-      { class: 'brand brand--link', href: options.href, 'aria-label': 'ZeroPeek home' },
+      { class: 'brand brand--link', href: options.href, 'aria-label': t('nav.home') },
       logo,
     );
   }
@@ -329,13 +345,21 @@ export function notice(message: string, kind: 'info' | 'error' | 'success' = 'in
 /** Turn any thrown value into a readable message. */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
+    // The server sends a stable `code`, so a failure the interface can explain is
+    // shown in the active language. The server message stays the fallback: it is
+    // more specific than any generic line, and it is safe to show (no SQL, no
+    // stack trace).
+    const known = TRANSLATED_ERRORS[error.code];
+    if (known) return t(known);
     if (error.issues?.length) {
       return `${error.message} (${error.issues.map((issue) => issue.path).join(', ')})`;
     }
     return error.message;
   }
+  // A request that never reached the server surfaces as a TypeError from fetch.
+  if (error instanceof TypeError) return t('error.network');
   if (error instanceof Error) return error.message;
-  return 'Something went wrong.';
+  return t('error.generic');
 }
 
 /** Show a short-lived toast. */
@@ -346,7 +370,7 @@ export function toast(message: string, kind: 'info' | 'error' | 'success' = 'inf
 }
 
 /** A centred loading indicator. */
-export function spinner(label = 'Loading…'): HTMLElement {
+export function spinner(label = t('common.loading')): HTMLElement {
   return el(
     'div',
     { class: 'centered' },

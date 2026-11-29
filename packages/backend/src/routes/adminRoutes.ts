@@ -1,15 +1,18 @@
 /**
  * Administration routes: user management (ADMIN only).
  *
- * Every route is guarded by `requireAdmin`, which itself enforces the session
- * and the CSRF token. Two lock-out rules are enforced here, never only in the
- * UI: the last active admin cannot be disabled or demoted, and an admin can
- * never disable their own account or strip their own admin role.
+ * Every route is guarded by `requireAdmin` — except `PUT /api/host/language`,
+ * which any signed-in staff account may use on its own account. The guards
+ * enforce the session and the CSRF token. Two lock-out rules are enforced here,
+ * never only in the UI: the last active admin cannot be disabled or demoted, and
+ * an admin can never disable their own account or strip their own admin role.
  */
 
 import type { FastifyInstance } from 'fastify';
 
 import type { UserRole } from '@prisma/client';
+
+import { isLanguage } from '@zeropeek/shared';
 
 import type { AppConfig } from '../config.js';
 import { badRequest, conflict, forbidden } from '../errors.js';
@@ -20,10 +23,11 @@ import {
   listUsers,
   setDisabled,
   setEmailVerified,
+  setLanguage,
   setPassword,
   setRole,
 } from '../services/userService.js';
-import { currentUser, requireAdmin } from '../sessions.js';
+import { currentUser, requireAdmin, requireStaff } from '../sessions.js';
 
 interface CreateUserBody {
   username?: string;
@@ -105,6 +109,27 @@ export function registerAdminRoutes(app: FastifyInstance, config: AppConfig): vo
         throw forbidden('You cannot remove your own administrator role.');
       }
       return setRole(request.params.id, role);
+    },
+  );
+
+  /**
+   * Change the **caller's own** interface language (Phase 6.16).
+   *
+   * Deliberately not part of the user-management block above: this route changes
+   * one thing, for the signed-in staff account only, and the id comes from the
+   * session rather than the path. An administrator therefore cannot switch
+   * another account's language through it, and the route needs no more privilege
+   * than a normal signed-in host. It governs the host surface (and the admin
+   * pages) and never the beamer text of a running game.
+   */
+  app.put<{ Body: { language?: unknown } }>(
+    '/api/host/language',
+    { preHandler: requireStaff(config) },
+    async (request) => {
+      const language = request.body?.language;
+      if (!isLanguage(language)) throw badRequest('`language` must be "de" or "en".');
+      const updated = await setLanguage(currentUser(request).id, language);
+      return { language: updated.language };
     },
   );
 

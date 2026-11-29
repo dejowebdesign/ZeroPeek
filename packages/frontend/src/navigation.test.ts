@@ -75,8 +75,8 @@ describe('mobile entry limit', () => {
 
 describe('availability', () => {
   it('treats an entry with an href as available and one without as soon', () => {
-    expect(isAvailable({ id: 'a', label: 'A', href: './a.html', icon: 'x' })).toBe(true);
-    expect(isAvailable({ id: 'b', label: 'B', icon: 'x' })).toBe(false);
+    expect(isAvailable({ id: 'a', labelKey: 'nav.lobby', href: './a.html', icon: 'x' })).toBe(true);
+    expect(isAvailable({ id: 'b', labelKey: 'nav.lobby', icon: 'x' })).toBe(false);
   });
 
   it('marks the not-yet-built entries as unavailable, not as links', () => {
@@ -147,7 +147,9 @@ describe('appShell', () => {
     const shell = appShell({ role: 'host', active: 'quizzes', children: [] });
     const active = shell.querySelectorAll('.nav--side .nav__item--active');
     expect(active).toHaveLength(1);
-    expect(active[0]?.textContent).toContain('Quizzes');
+    // German is the default interface language (Phase 6.16), so the entry reads
+    // in the catalogue's German label.
+    expect(active[0]?.textContent).toContain('Quizze');
     expect(active[0]?.getAttribute('aria-current')).toBe('page');
   });
 

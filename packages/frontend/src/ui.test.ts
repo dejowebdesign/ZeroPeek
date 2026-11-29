@@ -48,7 +48,8 @@ describe('brand', () => {
     expect(node.tagName).toBe('A');
     expect(node.getAttribute('href')).toBe('./admin.html');
     expect(node.className).toContain('brand--link');
-    expect(node.getAttribute('aria-label')).toBe('ZeroPeek home');
+    // The label is translated (Phase 6.16); German is the product default.
+    expect(node.getAttribute('aria-label')).toBe('ZeroPeek – Startseite');
     expect(node.querySelector('img')?.getAttribute('src')).toBe('/logo.webp');
   });
 });

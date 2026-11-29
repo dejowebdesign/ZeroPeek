@@ -72,6 +72,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+// The auth page has no account of its own, so it always renders in the product
+// default language (Phase 6.16) — a guest is never shown another person's choice.
+
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
@@ -89,11 +92,11 @@ describe('auth page: sign in', () => {
     await bootAuth();
 
     const text = APP().textContent ?? '';
-    expect(text).toContain('Sign in');
+    expect(text).toContain('Anmelden');
     // Two credential fields plus the calm-effects checkbox.
     expect(APP().querySelectorAll('input:not([type="checkbox"])')).toHaveLength(2);
     // A guest path is always offered and does not require an account.
-    expect(text).toContain('Join a game instead');
+    expect(text).toContain('Spiel beitreten');
     // The starfield is present and active (not calm) by default.
     const field = document.querySelector('.starfield');
     expect(field).not.toBeNull();
@@ -118,7 +121,7 @@ describe('auth page: sign in', () => {
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('confirm your e-mail');
+      expect(APP().textContent).toContain('bestätige deine E-Mail-Adresse');
     });
   });
 
@@ -221,7 +224,7 @@ describe('auth page: explicit intent beats the signed-in redirect (Phase 6.8.1)'
     ]);
     const assign = await bootWithHash('#register');
 
-    expect(APP().textContent).toContain('Create your account');
+    expect(APP().textContent).toContain('Konto erstellen');
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -235,7 +238,7 @@ describe('auth page: explicit intent beats the signed-in redirect (Phase 6.8.1)'
     ]);
     const assign = await bootWithHash('#signin');
 
-    expect(APP().textContent).toContain('Sign in');
+    expect(APP().textContent).toContain('Anmelden');
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -275,7 +278,7 @@ describe('auth page: explicit intent beats the signed-in redirect (Phase 6.8.1)'
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('Check your inbox');
+      expect(APP().textContent).toContain('Prüfe dein Postfach');
     });
     expect(calls.some((call) => call.url.includes('/api/auth/register'))).toBe(true);
   });
@@ -287,7 +290,7 @@ describe('auth page: register', () => {
     await bootAuth('#register');
 
     const text = APP().textContent ?? '';
-    expect(text).toContain('Create your account');
+    expect(text).toContain('Konto erstellen');
     expect(text).toContain('Optional');
     expect(APP().querySelectorAll('input:not([type="checkbox"])')).toHaveLength(3);
   });
@@ -306,7 +309,7 @@ describe('auth page: register', () => {
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('Check your inbox');
+      expect(APP().textContent).toContain('Prüfe dein Postfach');
     });
     const registerCall = calls.find((call) => call.url.includes('/api/auth/register'));
     expect(registerCall?.method).toBe('POST');
@@ -339,7 +342,7 @@ describe('auth page: verification result', () => {
     await bootAuth('#verify=good-token');
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('Account confirmed');
+      expect(APP().textContent).toContain('Konto bestätigt');
     });
     const verifyCall = calls.find((call) => call.url.includes('/api/auth/verify'));
     expect(verifyCall?.body).toEqual({ token: 'good-token' });
@@ -357,7 +360,7 @@ describe('auth page: verification result', () => {
     await bootAuth('#verify=bad-token');
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('Link not valid');
+      expect(APP().textContent).toContain('Link ungültig');
     });
   });
 });

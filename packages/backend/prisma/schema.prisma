@@ -40,6 +40,13 @@ model User {
   /// migration, and staff accounts created by an admin are confirmed on
   /// creation. Only self-registered players start out `null`.
   emailVerifiedAt DateTime? @map("email_verified_at")
+  /// The interface language of this account (Phase 6.16), `de` or `en`.
+  /// German is the product default. Stored per account, never per game: a
+  /// player's choice must not change the host surface, the beamer or another
+  /// player's screen. A value written by an older build (or anything
+  /// unrecognised) is read as `de` by `normaliseLanguage`, so no backfill is
+  /// needed and an existing row stays valid.
+  language        String    @default("de")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 

@@ -8,7 +8,7 @@
 
 import type { UserRole } from '@prisma/client';
 
-import { normalizeEmail } from '@zeropeek/shared';
+import { isLanguage, normalizeEmail, normaliseLanguage, type Language } from '@zeropeek/shared';
 
 import {
   hashPassword,
@@ -28,6 +28,8 @@ export interface PublicUser {
   disabled: boolean;
   /** When the e-mail was confirmed; `null` means not yet confirmed. */
   emailVerifiedAt: Date | null;
+  /** The account's interface language (Phase 6.16). Always `de` or `en`. */
+  language: Language;
   createdAt: Date;
 }
 
@@ -38,6 +40,7 @@ function toPublic(user: {
   role: UserRole;
   disabled: boolean;
   emailVerifiedAt: Date | null;
+  language: string;
   createdAt: Date;
 }): PublicUser {
   return {
@@ -47,6 +50,9 @@ function toPublic(user: {
     role: user.role,
     disabled: user.disabled,
     emailVerifiedAt: user.emailVerifiedAt,
+    // Coerced on the way out: a value written by an older build, or edited out
+    // of band, is reported as the default instead of an unsupported language.
+    language: normaliseLanguage(user.language),
     createdAt: user.createdAt,
   };
 }
@@ -148,6 +154,23 @@ export async function listUsers(): Promise<PublicUser[]> {
 export async function getUser(id: string): Promise<PublicUser> {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw notFound('User not found.');
+  return toPublic(user);
+}
+
+/**
+ * Change an account's interface language (Phase 6.16).
+ *
+ * Scoped to the one account named by the caller, which the route takes from the
+ * session rather than the request body: no account can change another's
+ * language, and nothing here touches a game, a snapshot or another session. An
+ * unsupported value is rejected rather than silently coerced, so a client bug
+ * surfaces instead of being stored.
+ */
+export async function setLanguage(id: string, language: Language): Promise<PublicUser> {
+  if (!isLanguage(language)) throw badRequest('Unsupported language.');
+  const existing = await prisma.user.findUnique({ where: { id } });
+  if (!existing) throw notFound('User not found.');
+  const user = await prisma.user.update({ where: { id }, data: { language } });
   return toPublic(user);
 }
 

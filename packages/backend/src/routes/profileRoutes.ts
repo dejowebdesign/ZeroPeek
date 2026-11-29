@@ -18,9 +18,10 @@
 
 import type { FastifyInstance } from 'fastify';
 
-import { levelForXp } from '@zeropeek/shared';
+import { isLanguage, levelForXp } from '@zeropeek/shared';
 
 import type { AppConfig } from '../config.js';
+import { badRequest } from '../errors.js';
 import { currentPlayer, requirePlayerAuth } from '../sessions.js';
 import {
   ensureProfile,
@@ -29,6 +30,7 @@ import {
   updateProfile,
 } from '../services/profileService.js';
 import { reconcileLevelRewards } from '../services/progressionService.js';
+import { setLanguage } from '../services/userService.js';
 
 export function registerProfileRoutes(app: FastifyInstance, config: AppConfig): void {
   const guard = { preHandler: requirePlayerAuth(config) };
@@ -56,6 +58,26 @@ export function registerProfileRoutes(app: FastifyInstance, config: AppConfig): 
       await reconcileLevelRewards(user.id, levelForXp(profile.xp), result.selectedCharacterId);
     }
     return result;
+  });
+
+  /**
+   * Change the player's interface language (Phase 6.16).
+   *
+   * A separate route rather than another field on `PUT /api/profile` because the
+   * language lives on the **account**, not on the player profile: a staff account
+   * that signs in as a host uses the same column, and `PUT /api/profile`
+   * deliberately accepts only the fields the profile owns. The account is taken
+   * from the session, so this can only ever change the caller's own language —
+   * never the host surface, the beamer or another player's screen.
+   */
+  app.put('/api/profile/language', guard, async (request) => {
+    const user = currentPlayer(request);
+    const language = (request.body as { language?: unknown } | null)?.language;
+    if (!isLanguage(language)) {
+      throw badRequest('`language` must be "de" or "en".');
+    }
+    const updated = await setLanguage(user.id, language);
+    return { language: updated.language };
   });
 
   /**

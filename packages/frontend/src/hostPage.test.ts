@@ -75,7 +75,9 @@ function jsonResponse(body: unknown): Response {
 function stubFetch(): void {
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.includes('/api/auth/me')) {
-      return jsonResponse({ user: { id: 'u1', username: 'host', role: 'TRAINER' } });
+      return jsonResponse({
+        user: { id: 'u1', username: 'host', role: 'TRAINER', language: 'en' },
+      });
     }
     if (url.includes('/api/quizzes')) {
       return jsonResponse({ quizzes: [{ id: 'quiz1', title: 'Quiz', questionCount: 3 }] });
@@ -1009,5 +1011,46 @@ describe('host page – the finale on the winner podium (Phase 6.11.2)', () => {
     expect(playedNames().indexOf('finale-fireworks.ogg')).toBeGreaterThan(
       playedNames().indexOf('question-background.ogg'),
     );
+  });
+});
+
+describe('host page – the host language picker (Phase 6.16)', () => {
+  it('offers both languages, preselects the account language and writes to the host route', async () => {
+    const calls: Array<{ url: string; method: string; payload?: unknown }> = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const payload = init.body === undefined ? undefined : JSON.parse(String(init.body));
+      calls.push({ url, method: init.method ?? 'GET', payload });
+      if (url.includes('/api/auth/me')) {
+        return jsonResponse({
+          user: { id: 'u1', username: 'host', role: 'TRAINER', language: 'en' },
+        });
+      }
+      if (url.includes('/api/host/language')) return jsonResponse({ language: 'de' });
+      if (url.includes('/api/quizzes')) {
+        return jsonResponse({ quizzes: [{ id: 'quiz1', title: 'Quiz', questionCount: 3 }] });
+      }
+      if (url.includes('/api/reports/games')) return jsonResponse({ games: [] });
+      return jsonResponse({});
+    });
+
+    await boot();
+
+    const picker = app().querySelector<HTMLSelectElement>('select[aria-label]');
+    if (!picker) throw new Error('no language picker in the host top bar');
+    expect([...picker.options].map((option) => option.value)).toEqual(['de', 'en']);
+    // The console rendered in the account's language, so the picker shows it.
+    expect(picker.value).toBe('en');
+
+    picker.value = 'de';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() => {
+      if (!calls.some((call) => call.url.includes('/api/host/language'))) {
+        throw new Error('not saved yet');
+      }
+    });
+    const save = calls.find((call) => call.url.includes('/api/host/language'))!;
+    expect(save.method).toBe('PUT');
+    expect(save.payload).toEqual({ language: 'de' });
   });
 });

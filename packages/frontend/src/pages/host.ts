@@ -9,6 +9,9 @@
  */
 
 import {
+  DEFAULT_LANGUAGE,
+  LANGUAGES,
+  LANGUAGE_NAMES,
   RANDOM_BACKGROUND,
   backgroundPath,
   stepBackground,
@@ -18,12 +21,14 @@ import {
   type HostState,
   type LeadState,
   type PublicPlayer,
+  type Language,
   type PublicQuestion,
   type QuestionType,
 } from '@zeropeek/shared';
 
-import { del, get, post, setCsrfToken, ApiError } from '../api.js';
+import { del, get, post, put, setCsrfToken, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
+import { apply, currentLanguage, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import { hostDashboard, type DashboardPlayer } from '../hostDashboard.js';
 import { connectHost, request, type HostSocket } from '../socket.js';
@@ -74,7 +79,7 @@ import {
 } from '../ui.js';
 
 interface MeResponse {
-  user: { id: string; username: string; role: string } | null;
+  user: { id: string; username: string; role: string; language?: string } | null;
   csrfToken?: string;
 }
 
@@ -280,7 +285,7 @@ function showLogin(message?: string): void {
     autocomplete: 'current-password',
   });
   const feedback = el('div');
-  const submit = button('Sign in', {
+  const submit = button(t('common.signIn'), {
     variant: 'primary',
     onClick: async () => {
       feedback.replaceChildren();
@@ -292,6 +297,10 @@ function showLogin(message?: string): void {
         });
         if (result.csrfToken) setCsrfToken(result.csrfToken);
         me = result.user;
+        // A fresh sign-in adopts that account's language, exactly like a reload
+        // does — otherwise the host console would keep the previous account's
+        // language until the next full page load.
+        apply(result.user?.language);
         await showHome();
       } catch (error) {
         feedback.replaceChildren(notice(errorText(error), 'error'));
@@ -316,10 +325,10 @@ function showLogin(message?: string): void {
           },
         },
         brand(),
-        el('h1', { class: 'join__title' }, 'Host sign in'),
-        el('p', { class: 'muted' }, 'Sign in to create a game and control it.'),
-        field('Username', username),
-        field('Password', password),
+        el('h1', { class: 'join__title' }, t('auth.hostSignIn')),
+        el('p', { class: 'muted' }, t('auth.hostSignInHint')),
+        field(t('common.username'), username),
+        field(t('common.password'), password),
         message ? notice(message, 'info') : null,
         feedback,
         el('div', { class: 'join__actions' }, submit),
@@ -625,7 +634,7 @@ function musicControl(): HTMLElement | null {
   const muteButton = button(settings.muted ? 'Unmute' : 'Mute', {
     variant: settings.muted ? 'secondary' : 'ghost',
     small: true,
-    ariaLabel: settings.muted ? 'Unmute the background music' : 'Mute the background music',
+    ariaLabel: settings.muted ? t('host.unmuteMusic') : t('host.muteMusic'),
     onClick: () => {
       // The click is also the gesture that lifts a browser autoplay block.
       music.toggleMute();
@@ -643,7 +652,7 @@ function musicControl(): HTMLElement | null {
     max: '100',
     step: '1',
     value: String(percent),
-    'aria-label': 'Background music volume',
+    'aria-label': t('host.backgroundMusicVolume'),
   });
   slider.setAttribute('data-music-volume', '');
   // `input` (not `change`) so the level follows the handle while dragging.
@@ -664,7 +673,7 @@ function musicControl(): HTMLElement | null {
     {
       class: `music${settings.muted ? ' music--muted' : ''}`,
       role: 'group',
-      'aria-label': 'Background music',
+      'aria-label': t('host.backgroundMusic'),
     },
     icon,
     slider,
@@ -694,10 +703,7 @@ function repaintMusic(): void {
     mute.textContent = settings.muted ? 'Unmute' : 'Mute';
     mute.setAttribute('aria-pressed', String(settings.muted));
     mute.className = `btn btn-${settings.muted ? 'secondary' : 'ghost'} btn-sm`;
-    mute.setAttribute(
-      'aria-label',
-      settings.muted ? 'Unmute the background music' : 'Mute the background music',
-    );
+    mute.setAttribute('aria-label', settings.muted ? t('host.unmuteMusic') : t('host.muteMusic'));
   }
 }
 
@@ -789,7 +795,7 @@ function backgroundPicker(): HTMLElement | null {
     { class: 'show__background' },
     el(
       'div',
-      { class: 'show__background-carousel', role: 'group', 'aria-label': 'Background' },
+      { class: 'show__background-carousel', role: 'group', 'aria-label': t('host.background') },
       prev,
       position,
       next,
@@ -830,7 +836,7 @@ function paintCarousel(): void {
 /** Ask the server to change the round's background; the broadcast repaints. */
 async function chooseBackground(choice: string): Promise<void> {
   if (!canAct(connection)) {
-    toast('Reconnect before you continue.', 'error');
+    toast(t('host.reconnectFirst'), 'error');
     return;
   }
   const gameId = currentGameId();
@@ -867,7 +873,7 @@ function setBackground(background: string, choice: string): void {
 /** Ask the server to flip the AUTO mode; the `host:auto` broadcast repaints. */
 async function toggleAuto(): Promise<void> {
   if (!canAct(connection)) {
-    toast('Reconnect before you continue.', 'error');
+    toast(t('host.reconnectFirst'), 'error');
     return;
   }
   const gameId = currentGameId();
@@ -937,6 +943,54 @@ async function loadRoster(gameId: string): Promise<DashboardPlayer[]> {
     // the whole start surface down, so the column simply stays empty.
     return [];
   }
+}
+
+/**
+ * The host's own language picker, in the top bar (Phase 6.16).
+ *
+ * A host runs a projector and should not have to walk into the admin area to
+ * change their own view. This writes the same `PUT /api/host/language` as the
+ * admin card, and the account id still comes from the session — the control is a
+ * shortcut, not a second mechanism. It governs this console only; a running
+ * game's beamer text and every player screen keep their own language.
+ */
+function languageSelect(): HTMLElement {
+  const select = el(
+    'select',
+    { class: 'input input--compact', 'aria-label': t('common.language') },
+    ...LANGUAGES.map((language: Language) =>
+      el(
+        'option',
+        { value: language, ...(language === currentLanguage() ? { selected: true } : {}) },
+        LANGUAGE_NAMES[language],
+      ),
+    ),
+  );
+
+  select.addEventListener('change', () => {
+    const chosen = select.value as Language;
+    void (async () => {
+      try {
+        const result = await put<{ language: Language }>('/api/host/language', {
+          language: chosen,
+        });
+        if (me) me.language = result.language;
+        // The server's answer is the authority; the change repaints the console.
+        apply(result.language);
+        toast(t('common.languageSaved'), 'success');
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          me = null;
+          showLogin();
+          return;
+        }
+        toast(errorText(error), 'error');
+        select.value = currentLanguage();
+      }
+    })();
+  });
+
+  return select;
 }
 
 /** The home screen: choose a quiz, resume a game, or read the reports. */
@@ -1030,16 +1084,17 @@ async function showHome(): Promise<void> {
       appShell({
         role: 'host',
         active: 'overview',
-        badge: 'Host',
+        badge: t('host.title'),
         isAdmin: me?.role === 'ADMIN',
-        title: `Welcome, ${me?.username ?? 'host'}`,
+        title: `${t('host.welcome')}, ${me?.username ?? 'host'}`,
         actions: [
-          button('Editor', { onClick: () => (location.href = './editor.html') }),
+          button(t('host.editor'), { onClick: () => (location.href = './editor.html') }),
           // Only administrators can reach the user management page.
           ...(me?.role === 'ADMIN'
-            ? [button('Users', { onClick: () => (location.href = './admin.html') })]
+            ? [button(t('host.users'), { onClick: () => (location.href = './admin.html') })]
             : []),
-          button('Sign out', {
+          languageSelect(),
+          button(t('common.signOut'), {
             onClick: async () => {
               try {
                 await post('/api/auth/logout');
@@ -1047,6 +1102,9 @@ async function showHome(): Promise<void> {
                 me = null;
                 socket?.disconnect();
                 socket = null;
+                // The account leaves with the session, so the next person at this
+                // projector gets the product default rather than this one's choice.
+                apply(DEFAULT_LANGUAGE);
                 showLogin();
               }
             },
@@ -1065,7 +1123,7 @@ async function showHome(): Promise<void> {
               openGames: open.map((game) => ({
                 id: game.id,
                 pin: game.pin,
-                quizTitle: game.quiz?.title ?? 'Deleted quiz',
+                quizTitle: game.quiz?.title ?? t('host.deletedQuiz'),
                 playerCount: game._count.players,
                 phase: game.phase,
               })),
@@ -1074,7 +1132,7 @@ async function showHome(): Promise<void> {
                 ? {
                     id: rosterGame.id,
                     pin: rosterGame.pin,
-                    quizTitle: rosterGame.quiz?.title ?? 'Deleted quiz',
+                    quizTitle: rosterGame.quiz?.title ?? t('host.deletedQuiz'),
                     playerCount: rosterGame._count.players,
                     phase: rosterGame.phase,
                   }
@@ -1098,7 +1156,7 @@ async function showHome(): Promise<void> {
                 el(
                   'section',
                   { class: 'wrap' },
-                  el('h2', { class: 'section-title' }, 'Finished games'),
+                  el('h2', { class: 'section-title' }, t('host.finishedGames')),
                   el(
                     'ul',
                     { class: 'report-list' },
@@ -1106,17 +1164,17 @@ async function showHome(): Promise<void> {
                       el(
                         'li',
                         { class: 'report-list__item card' },
-                        el('h3', null, game.quiz?.title ?? 'Deleted quiz'),
+                        el('h3', null, game.quiz?.title ?? t('host.deletedQuiz')),
                         el(
                           'p',
                           { class: 'muted' },
-                          `${game._count.players} player(s) · ${new Date(game.createdAt).toLocaleString()}`,
+                          `${t('host.playersCount', { count: game._count.players })} · ${new Date(game.createdAt).toLocaleString()}`,
                         ),
                         el(
                           'div',
                           { class: 'quiz-list__actions' },
-                          button('View report', { onClick: () => void showReport(game.id) }),
-                          button('Ranking CSV', {
+                          button(t('host.viewReport'), { onClick: () => void showReport(game.id) }),
+                          button(t('host.rankingCsv'), {
                             onClick: () => {
                               location.href = `/api/reports/games/${game.id}/ranking.csv`;
                             },
@@ -1125,9 +1183,11 @@ async function showHome(): Promise<void> {
                             variant: 'danger',
                             onClick: () => {
                               confirmDialog({
-                                title: 'Delete finished game?',
-                                body: `Delete the report and results for “${game.quiz?.title ?? 'Deleted quiz'}”? This cannot be undone.`,
-                                confirmLabel: 'Delete game',
+                                title: t('host.deleteGameQuestion'),
+                                body: t('host.deleteGameBody', {
+                                  quiz: game.quiz?.title ?? t('host.deletedQuiz'),
+                                }),
+                                confirmLabel: t('host.deleteGame'),
                                 onConfirm: () => {
                                   void (async () => {
                                     try {
@@ -1139,7 +1199,7 @@ async function showHome(): Promise<void> {
                                         finishedGamesPage,
                                         Math.max(1, remainingPages),
                                       );
-                                      toast('Game deleted.', 'success');
+                                      toast(t('host.gameDeleted'), 'success');
                                       await showHome();
                                     } catch (error) {
                                       toast(errorText(error), 'error');
@@ -1156,7 +1216,7 @@ async function showHome(): Promise<void> {
                   totalFinishedPages > 1
                     ? el(
                         'nav',
-                        { class: 'report-pagination', 'aria-label': 'Finished games pages' },
+                        { class: 'report-pagination', 'aria-label': t('host.finishedGamesPages') },
                         ...Array.from({ length: totalFinishedPages }, (_, index) => {
                           const page = index + 1;
                           const pageButton = button(String(page), {
@@ -1203,49 +1263,49 @@ function decorateHostShow(): void {
 
   const phase = show.currentPhase;
   const phaseLabels: Record<GamePhase, string> = {
-    lobby: 'Lobby',
-    lead: 'Get ready',
-    question: 'Question live',
-    reveal: 'Answer reveal',
-    board: 'Leaderboard',
-    end: 'Final results',
+    lobby: t('host.lobby'),
+    lead: t('host.getReady'),
+    question: t('host.questionLive'),
+    reveal: t('host.answerReveal'),
+    board: t('host.leaderboard'),
+    end: t('host.finalResults'),
   };
-  const phaseLabel = phase ? phaseLabels[phase] : 'Waiting for game state';
+  const phaseLabel = phase ? phaseLabels[phase] : t('host.waitingForState');
   const questionProgress = currentQuestion
     ? `Question ${currentQuestion.index + 1} of ${currentQuestion.total}`
     : phaseLabel;
 
   const nav = el(
     'nav',
-    { class: 'show-dash__nav', 'aria-label': 'Host navigation' },
+    { class: 'show-dash__nav', 'aria-label': t('host.hostNavigation') },
     el('div', { class: 'show-dash__brand' }, brand()),
-    el('a', { class: 'show-dash__nav-link', href: './host.html' }, 'Overview'),
+    el('a', { class: 'show-dash__nav-link', href: './host.html' }, t('host.overview')),
     el(
       'a',
       { class: 'show-dash__nav-link is-active', href: '#live-show', 'aria-current': 'page' },
-      'Live show',
+      t('host.liveShow'),
     ),
-    el('a', { class: 'show-dash__nav-link', href: './editor.html' }, 'Quiz editor'),
+    el('a', { class: 'show-dash__nav-link', href: './editor.html' }, t('host.quizEditor')),
   );
   const stats = el(
     'div',
-    { class: 'show-dash__stats', 'aria-label': 'Game status' },
+    { class: 'show-dash__stats', 'aria-label': t('host.gameStatus') },
     el(
       'div',
       { class: 'show-dash__stat' },
-      el('span', {}, 'Players'),
+      el('span', {}, t('host.players')),
       el('strong', {}, livePlayers.length ? String(livePlayers.length) : '—'),
     ),
     el(
       'div',
       { class: 'show-dash__stat' },
-      el('span', {}, 'Game PIN'),
+      el('span', {}, t('host.gamePin')),
       el('strong', {}, activeGame?.pin ?? '—'),
     ),
     el(
       'div',
       { class: 'show-dash__stat' },
-      el('span', {}, 'Progress'),
+      el('span', {}, t('host.progress')),
       el('strong', {}, questionProgress),
     ),
   );
@@ -1271,21 +1331,21 @@ function decorateHostShow(): void {
           ),
         ),
       )
-    : el(
-        'p',
-        { class: 'muted show-dash__empty' },
-        'Player details are not in the current server state.',
-      );
+    : el('p', { class: 'muted show-dash__empty' }, t('host.playerDetailsMissing'));
   const roster = el(
     'section',
     { class: 'show-dash__panel' },
-    el('h2', { class: 'show-dash__panel-title' }, `Lobby · ${livePlayers.length || '—'}`),
+    el(
+      'h2',
+      { class: 'show-dash__panel-title' },
+      `${t('host.lobby')} · ${livePlayers.length || '—'}`,
+    ),
     players,
   );
   const timeline = el(
     'section',
     { class: 'show-dash__panel' },
-    el('h2', { class: 'show-dash__panel-title' }, 'Game flow'),
+    el('h2', { class: 'show-dash__panel-title' }, t('host.gameFlow')),
     el(
       'ol',
       { class: 'show-dash__phases' },
@@ -1373,9 +1433,9 @@ function controlsFor(
       return hostButton(action.label, 'host:end', {
         variant: action.variant,
         confirm: {
-          title: 'End the game now?',
-          body: 'The current question ends immediately and the final results are shown. This cannot be undone.',
-          confirmLabel: 'End game',
+          title: t('host.endGameQuestion'),
+          body: t('host.endGameBody'),
+          confirmLabel: t('host.endGame'),
         },
       });
     }
@@ -1383,9 +1443,9 @@ function controlsFor(
       return hostButton(action.label, 'host:skip', {
         variant: action.variant,
         confirm: {
-          title: 'Skip this question?',
-          body: 'The question ends and is shown without its solution. It is not scored; answers already given stay on record.',
-          confirmLabel: 'Skip question',
+          title: t('host.skipQuestionQuestion'),
+          body: t('host.skipQuestionBody'),
+          confirmLabel: t('host.skipQuestion'),
         },
       });
     }
@@ -1460,8 +1520,8 @@ function showLobby(pin: string, initialPlayers: PublicPlayer[] = []): void {
     body = el(
       'div',
       { class: 'lobby__welcome' },
-      el('h2', { class: 'lobby__title' }, 'Welcome'),
-      el('p', { class: 'muted' }, 'ZeroPeek – the game show is about to begin.'),
+      el('h2', { class: 'lobby__title' }, t('host.welcome')),
+      el('p', { class: 'muted' }, t('host.showIntro')),
       el('p', { class: 'lobby__actions' }, chip(location.origin + '/', 'cyan')),
     );
   } else if (scene === 'participants') {
@@ -1469,11 +1529,11 @@ function showLobby(pin: string, initialPlayers: PublicPlayer[] = []): void {
     body = el(
       'div',
       { class: 'lobby__participants' },
-      el('h2', { class: 'lobby__title' }, 'Participants'),
+      el('h2', { class: 'lobby__title' }, t('host.participants')),
       el('p', { class: 'lobby__actions' }, chip(`${initialPlayers.length} player(s)`, 'cyan')),
       initialPlayers.length
         ? el('ol', { class: 'participants' }, ...initialPlayers.map(participantCard))
-        : el('p', { class: 'muted' }, 'No players have joined yet.'),
+        : el('p', { class: 'muted' }, t('host.noPlayersYet')),
     );
   } else {
     // The join view (Phase 6.14): the QR code sits in the same block as the PIN
@@ -1485,7 +1545,7 @@ function showLobby(pin: string, initialPlayers: PublicPlayer[] = []): void {
     body = el(
       'div',
       { class: 'lobby__join' },
-      el('p', { class: 'muted' }, 'Join at this address with the PIN'),
+      el('p', { class: 'muted' }, t('host.joinAtAddressWithPin')),
       el('p', { class: 'lobby__pin' }, pin),
       el('p', { class: 'lobby__actions' }, chip(location.origin + '/', 'cyan')),
       qrHost,
@@ -1519,14 +1579,14 @@ function showLobby(pin: string, initialPlayers: PublicPlayer[] = []): void {
  * and the player cannot rejoin the same slot without joining again.
  */
 function kickButton(playerId: string, nickname: string): HTMLButtonElement {
-  const node = button('Remove', {
+  const node = button(t('common.remove'), {
     variant: 'danger',
     small: true,
     onClick: () => {
       confirmDialog({
-        title: `Remove ${nickname}?`,
-        body: 'The player is removed from this lobby. They can join again with the PIN.',
-        confirmLabel: 'Remove',
+        title: t('host.removePlayer', { name: nickname }),
+        body: t('host.removePlayerBody'),
+        confirmLabel: t('common.remove'),
         onConfirm: () => void sendKick(playerId),
       });
     },
@@ -1538,7 +1598,7 @@ function kickButton(playerId: string, nickname: string): HTMLButtonElement {
 /** Send a kick for the game under control; the server re-checks the lobby. */
 async function sendKick(playerId: string): Promise<void> {
   if (!canAct(connection)) {
-    toast('Reconnect before you continue.', 'error');
+    toast(t('host.reconnectFirst'), 'error');
     return;
   }
   const gameId = currentGameId();
@@ -1556,7 +1616,7 @@ async function sendKick(playerId: string): Promise<void> {
  */
 async function send(event: string): Promise<void> {
   if (!canAct(connection)) {
-    toast('Reconnect before you continue.', 'error');
+    toast(t('host.reconnectFirst'), 'error');
     return;
   }
   const gameId = currentGameId();
@@ -1589,8 +1649,8 @@ function showLead(lead: LeadState): void {
         'div',
         { class: `show__board card anim-fade-in` },
         connectionBanner(),
-        el('h2', { class: 'show__title' }, 'Get ready!'),
-        el('p', { class: 'show__meta muted' }, 'The first question starts in'),
+        el('h2', { class: 'show__title' }, t('player.getReady')),
+        el('p', { class: 'show__meta muted' }, t('player.firstQuestionIn')),
         timer,
         autoToggle(),
         musicControl(),
@@ -1613,7 +1673,7 @@ function showQuestion(
   currentAnswers = answers ?? null;
 
   const timer = countdown(question.timeLimit, 1);
-  const count = el('p', { class: 'show__answers muted' }, '0 answers');
+  const count = el('p', { class: 'show__answers muted' }, t('show.noAnswersYet'));
   answerCountNode = count;
   // Prefer the server's count from a reconnect; otherwise seed the total from
   // the lobby size so the wording is stable before the first answer arrives.
@@ -1644,7 +1704,9 @@ function showQuestion(
           `Question ${question.index + 1} of ${question.total}`,
         ),
         el('h2', { class: 'question__prompt' }, question.text),
-        question.paused ? el('p', { class: 'show__paused' }, chip('Paused', 'warn', true)) : null,
+        question.paused
+          ? el('p', { class: 'show__paused' }, chip(t('host.paused'), 'warn', true))
+          : null,
         showTimer ? timer : null,
         count,
         showOptions
@@ -1704,7 +1766,7 @@ function showReveal(reveal: HostReveal): void {
   // the "points awarded" view, which repeats the distribution under a points
   // heading. Both read the same server reveal; the per-player deltas arrive in
   // the payload and are shown in a later sub-phase.
-  const heading = show.current === 'points' ? 'Points awarded' : null;
+  const heading = show.current === 'points' ? t('host.pointsAwarded') : null;
 
   render(
     app,
@@ -1742,15 +1804,17 @@ function showBoard(players: PublicPlayer[], hasNext = true): void {
         'div',
         { class: `show__board card anim-fade-in` },
         connectionBanner(),
-        el('h2', { class: 'show__title' }, scene === 'final' ? 'Final round' : 'Leaderboard'),
-        scene === 'final'
-          ? el(
-              'p',
-              { class: 'show__meta muted' },
-              'The last round is coming up — here is the current standing.',
-            )
-          : null,
-        el('p', { class: 'show__meta' }, chip(`${players.length} player(s)`, 'cyan')),
+        el(
+          'h2',
+          { class: 'show__title' },
+          scene === 'final' ? t('host.finalRound') : t('host.leaderboard'),
+        ),
+        scene === 'final' ? el('p', { class: 'show__meta muted' }, t('host.finalComingUp')) : null,
+        el(
+          'p',
+          { class: 'show__meta' },
+          chip(t('host.playersCount', { count: players.length }), 'cyan'),
+        ),
         el('ol', { class: 'leaderboard leaderboard--show' }, ...players.map(leaderboardRow)),
         autoToggle(),
         musicControl(),
@@ -1787,8 +1851,12 @@ function showPodium(players: PublicPlayer[]): void {
         'div',
         { class: `show__board card anim-pop` },
         connectionBanner(),
-        el('h2', { class: 'show__title' }, outro ? 'Thank you for playing' : 'Final results'),
-        first ? el('p', { class: 'show__winner' }, `Winner: ${first.nickname}`) : null,
+        el(
+          'h2',
+          { class: 'show__title' },
+          outro ? t('host.thankYouForPlaying') : t('host.finalResults'),
+        ),
+        first ? el('p', { class: 'show__winner' }, first.nickname) : null,
         el(
           'ol',
           { class: 'podium' },
@@ -1803,7 +1871,7 @@ function showPodium(players: PublicPlayer[]): void {
               ...rest.map((player, index) => leaderboardRow(player, index + 3)),
             )
           : null,
-        outro ? el('p', { class: 'show__meta muted' }, 'See you at the next round.') : null,
+        outro ? el('p', { class: 'show__meta muted' }, t('host.seeYouNextRound')) : null,
         autoToggle(),
         musicControl(),
         controlsFor('end'),
@@ -1830,9 +1898,9 @@ async function showReport(id: string): Promise<void> {
         badge: 'Host',
         isAdmin: me?.role === 'ADMIN',
         title: report.quiz.title,
-        actions: [button('Back', { onClick: () => void showHome() })],
+        actions: [button(t('host.back'), { onClick: () => void showHome() })],
         children: [
-          el('h2', { class: 'section-title' }, 'Players'),
+          el('h2', { class: 'section-title' }, t('host.players')),
           el(
             'ol',
             { class: 'leaderboard' },
@@ -1846,7 +1914,7 @@ async function showReport(id: string): Promise<void> {
               ),
             ),
           ),
-          el('h2', { class: 'section-title' }, 'Questions'),
+          el('h2', { class: 'section-title' }, t('host.questions')),
           el(
             'table',
             { class: 'report-table' },
@@ -1857,7 +1925,7 @@ async function showReport(id: string): Promise<void> {
                 'tr',
                 null,
                 el('th', null, 'Question'),
-                el('th', null, 'Answered'),
+                el('th', null, t('host.answered')),
                 el('th', null, 'Correct'),
               ),
             ),
@@ -1869,7 +1937,7 @@ async function showReport(id: string): Promise<void> {
                   'tr',
                   null,
                   el('td', { 'data-label': 'Question' }, question.text),
-                  el('td', { 'data-label': 'Answered' }, String(question.answered)),
+                  el('td', { 'data-label': t('host.answered') }, String(question.answered)),
                   el('td', { 'data-label': 'Correct' }, String(question.correct)),
                 ),
               ),
@@ -1895,6 +1963,10 @@ void (async () => {
     if (result.user) {
       me = result.user;
       if (result.csrfToken) setCsrfToken(result.csrfToken);
+      // The host surface renders in this account's own language. It is read from
+      // the host session and applies here only: the beamer text of a running game
+      // and every player screen keep their own language.
+      apply(result.user.language);
       await showHome();
       return;
     }

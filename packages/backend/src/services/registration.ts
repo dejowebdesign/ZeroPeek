@@ -20,7 +20,7 @@ import { type AppConfig, isMailConfigured } from '../config.js';
 import { prisma } from '../db.js';
 import { AppError, conflict, invalid } from '../errors.js';
 import { hashPassword, hashVerificationToken, newVerificationToken } from '../auth.js';
-import { normalizeEmail, validateRegistration } from '@zeropeek/shared';
+import { normalizeEmail, normaliseLanguage, validateRegistration } from '@zeropeek/shared';
 import { createUser, normalizeUsername, type PublicUser } from './userService.js';
 import { type Mailer, verificationEmail } from './mailer.js';
 
@@ -207,6 +207,7 @@ export async function verifyEmail(token: string): Promise<PublicUser> {
     role: updated.role,
     disabled: updated.disabled,
     emailVerifiedAt: updated.emailVerifiedAt,
+    language: normaliseLanguage(updated.language),
     createdAt: updated.createdAt,
   };
 }
