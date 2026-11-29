@@ -13,7 +13,7 @@
 import { parseSnapshotData } from '@zeropeek/shared';
 
 import { prisma } from '../db.js';
-import { notFound } from '../errors.js';
+import { conflict, notFound } from '../errors.js';
 import { getQuiz } from './quizService.js';
 import { quizForGame } from './snapshotService.js';
 
@@ -52,6 +52,61 @@ export async function listGames(filter: { quizId?: string; limit?: number } = {}
     questionCount: game.snapshot?.questionCount ?? null,
     _count: game._count,
   }));
+}
+
+/** A page of finished games for the host's history list. */
+export async function listFinishedGamesPage(page: number, pageSize: number) {
+  const where = { phase: 'end' };
+  const [games, total] = await prisma.$transaction([
+    prisma.game.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        pin: true,
+        phase: true,
+        createdAt: true,
+        endedAt: true,
+        quizId: true,
+        quiz: { select: { id: true, title: true } },
+        snapshot: { select: { title: true, questionCount: true } },
+        _count: { select: { players: true } },
+      },
+    }),
+    prisma.game.count({ where }),
+  ]);
+
+  return {
+    games: games.map((game) => ({
+      id: game.id,
+      pin: game.pin,
+      phase: game.phase,
+      createdAt: game.createdAt,
+      endedAt: game.endedAt,
+      quiz: game.quiz
+        ? { id: game.quiz.id, title: game.snapshot?.title ?? game.quiz.title }
+        : game.snapshot
+          ? { id: game.quizId, title: game.snapshot.title }
+          : null,
+      questionCount: game.snapshot?.questionCount ?? null,
+      _count: game._count,
+    })),
+    total,
+    page,
+    pageSize,
+  };
+}
+
+/** Delete only a completed game; open/live games and their state cannot be removed here. */
+export async function deleteFinishedGame(gameId: string): Promise<void> {
+  const game = await prisma.game.findUnique({ where: { id: gameId }, select: { phase: true } });
+  if (!game) throw notFound('Game not found.');
+  if (game.phase !== 'end') throw conflict('Only finished games can be deleted.');
+
+  const deleted = await prisma.game.deleteMany({ where: { id: gameId, phase: 'end' } });
+  if (deleted.count !== 1) throw conflict('This game is no longer finished.');
 }
 
 /** Full report for one game: ranking, per-question stats and per-player detail. */

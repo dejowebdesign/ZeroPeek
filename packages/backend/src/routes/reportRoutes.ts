@@ -5,11 +5,14 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { AppConfig } from '../config.js';
+import { badRequest } from '../errors.js';
 import { currentUser, requireStaff } from '../sessions.js';
 import {
   exportAnswersCsv,
   exportRankingCsv,
   gameReport,
+  deleteFinishedGame,
+  listFinishedGamesPage,
   listGames,
   quizStatistics,
 } from '../services/reportService.js';
@@ -25,6 +28,32 @@ export function registerReportRoutes(app: FastifyInstance, config: AppConfig): v
   app.get<{ Querystring: { quizId?: string } }>('/api/reports/games', guard, async (request) => {
     currentUser(request);
     return { games: await listGames({ quizId: request.query.quizId }) };
+  });
+
+  app.get<{ Querystring: { page?: string; pageSize?: string } }>(
+    '/api/reports/games/finished',
+    guard,
+    async (request) => {
+      currentUser(request);
+      const page = Number(request.query.page ?? '1');
+      const pageSize = Number(request.query.pageSize ?? '10');
+      if (
+        !Number.isInteger(page) ||
+        page < 1 ||
+        !Number.isInteger(pageSize) ||
+        pageSize < 1 ||
+        pageSize > 50
+      ) {
+        throw badRequest('Invalid game-history page.');
+      }
+      return listFinishedGamesPage(page, pageSize);
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>('/api/reports/games/:id', guard, async (request) => {
+    currentUser(request);
+    await deleteFinishedGame(request.params.id);
+    return { ok: true };
   });
 
   app.get<{ Params: { id: string } }>('/api/reports/games/:id', guard, async (request) => {

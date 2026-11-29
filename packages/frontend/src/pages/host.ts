@@ -22,7 +22,7 @@ import {
   type QuestionType,
 } from '@zeropeek/shared';
 
-import { get, post, setCsrfToken, ApiError } from '../api.js';
+import { del, get, post, setCsrfToken, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
 import { appShell } from '../navigation.js';
 import { hostDashboard, type DashboardPlayer } from '../hostDashboard.js';
@@ -109,6 +109,16 @@ interface GameRow {
   questionCount: number | null;
   _count: { players: number };
 }
+
+interface FinishedGamesPage {
+  games: GameRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const FINISHED_GAMES_PAGE_SIZE = 10;
+let finishedGamesPage = 1;
 
 interface GameReport {
   quiz: { id: string; title: string };
@@ -955,9 +965,12 @@ async function showHome(): Promise<void> {
   musicNode = null;
   show.sync(null);
   try {
-    const [{ quizzes }, { games }] = await Promise.all([
+    const [{ quizzes }, { games }, finishedPage] = await Promise.all([
       get<{ quizzes: QuizSummary[] }>('/api/quizzes'),
       get<{ games: GameRow[] }>('/api/reports/games'),
+      get<FinishedGamesPage>(
+        `/api/reports/games/finished?page=${finishedGamesPage}&pageSize=${FINISHED_GAMES_PAGE_SIZE}`,
+      ),
     ]);
 
     const start = async (quizId: string): Promise<void> => {
@@ -991,7 +1004,14 @@ async function showHome(): Promise<void> {
     if (pending) forgetGame();
 
     const open = games.filter((game) => game.phase !== 'end');
-    const finished = games.filter((game) => game.phase === 'end');
+    const finished = finishedPage.games;
+    const totalFinishedPages = Math.ceil(finishedPage.total / finishedPage.pageSize);
+    const lastAvailablePage = Math.max(1, totalFinishedPages);
+    if (finishedGamesPage > lastAvailablePage) {
+      finishedGamesPage = lastAvailablePage;
+      await showHome();
+      return;
+    }
 
     // The dashboard keeps the host's quiz choice across repaints and reloads of
     // this screen. It falls back to the newest quiz, so the start button is
@@ -1101,10 +1121,60 @@ async function showHome(): Promise<void> {
                               location.href = `/api/reports/games/${game.id}/ranking.csv`;
                             },
                           }),
+                          button('Delete', {
+                            variant: 'danger',
+                            onClick: () => {
+                              confirmDialog({
+                                title: 'Delete finished game?',
+                                body: `Delete the report and results for “${game.quiz?.title ?? 'Deleted quiz'}”? This cannot be undone.`,
+                                confirmLabel: 'Delete game',
+                                onConfirm: () => {
+                                  void (async () => {
+                                    try {
+                                      await del<{ ok: true }>(`/api/reports/games/${game.id}`);
+                                      const remainingPages = Math.ceil(
+                                        (finishedPage.total - 1) / FINISHED_GAMES_PAGE_SIZE,
+                                      );
+                                      finishedGamesPage = Math.min(
+                                        finishedGamesPage,
+                                        Math.max(1, remainingPages),
+                                      );
+                                      toast('Game deleted.', 'success');
+                                      await showHome();
+                                    } catch (error) {
+                                      toast(errorText(error), 'error');
+                                    }
+                                  })();
+                                },
+                              });
+                            },
+                          }),
                         ),
                       ),
                     ),
                   ),
+                  totalFinishedPages > 1
+                    ? el(
+                        'nav',
+                        { class: 'report-pagination', 'aria-label': 'Finished games pages' },
+                        ...Array.from({ length: totalFinishedPages }, (_, index) => {
+                          const page = index + 1;
+                          const pageButton = button(String(page), {
+                            small: true,
+                            variant: page === finishedGamesPage ? 'primary' : 'secondary',
+                            ariaLabel: `Page ${page}`,
+                            onClick: () => {
+                              if (page === finishedGamesPage) return;
+                              finishedGamesPage = page;
+                              void showHome();
+                            },
+                          });
+                          if (page === finishedGamesPage)
+                            pageButton.setAttribute('aria-current', 'page');
+                          return pageButton;
+                        }),
+                      )
+                    : null,
                 ),
               ]
             : []),
