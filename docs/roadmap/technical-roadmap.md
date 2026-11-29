@@ -951,6 +951,39 @@ game-design-concept §15.
 
 ---
 
+## 13.1 Phase 6.16 – Oberflächensprache pro Account (Deutsch/Englisch)
+
+Deutsch bleibt Default, Englisch ist eine Option. Die Wahl hängt am **Konto**, nicht am Spiel, nicht
+am Gerät. **Keine** Änderung an Quizinhalten, Spiellogik, Beamer-Texten eines laufenden Spiels oder
+bestehenden API-Antworten.
+
+| Punkt                  | Inhalt                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Ziel**               | Eine Oberfläche in der Sprache des angemeldeten Kontos, mit Deutsch als Default für Gäste.                                                                                                                                                                                                       |
+| **Betroffene Dateien** | neu `shared/src/language.ts`, `frontend/src/i18n.ts`, `frontend/src/messages.ts`, `frontend/src/pages/settings.ts` + `settings.html`; alle Seiten/`ui.ts`/`navigation.ts`/`hostView.ts`/`questionForm.ts`/`showScenes.ts`; `sessions.ts`, `userService.ts`, `profileRoutes.ts`, `adminRoutes.ts` |
+| **Datenmodelle**       | `users.language String @default("de")` — **eine** additive Spalte, kein Backfill                                                                                                                                                                                                                 |
+| **API-Änderungen**     | `SessionUser.language` additiv; neu `PUT /api/profile/language` und `PUT /api/host/language` (Konto jeweils aus der Session)                                                                                                                                                                     |
+| **Abhängigkeiten**     | Sessions aus 6.6/6.8, Settings-Seite, bestehende Navigation                                                                                                                                                                                                                                      |
+| **Risiken**            | Unbekannter Wert aus Altbestand; Sprachübergriff zwischen Konten; Spielersprache auf dem Beamer; Zuhörer nach Abmelden                                                                                                                                                                           |
+| **Teststrategie**      | Vertragstest (`language.test.ts`), `i18n.test.ts`, `settings.test.ts`, `hostPage.test.ts`, `language.integration.test.ts` gegen echte DB; angemeldete Fixtures auf `en`, abgemeldete auf Deutsch                                                                                                 |
+| **Abnahmekriterien**   | Gast = Deutsch; angemeldetes Konto sieht seine Sprache ohne Neuladen; Host- und Spieler-Session im selben Browser unabhängig; kein Konto ändert fremde Sprache; Typecheck erzwingt vollständige Kataloge                                                                                         |
+| **Aufwand**            | mittel                                                                                                                                                                                                                                                                                           |
+
+**Getrennte Sessions statt geteilter Einstellung:** Host und Spieler werden über verschiedene
+Sessions angesprochen (`/api/auth/*` vs. `/api/player-auth/*`), jede führt ihren eigenen
+`language`-Wert. Deshalb braucht die Trennung keine zweite Ablage — und ein Beamer, der die
+Host-Session liest, kann nicht von einer Spielerwahl beeinflusst werden.
+
+**Rechte je Session-Art:** `PUT /api/profile/language` hängt an der Spieler-Session,
+`PUT /api/host/language` an `requireStaff` — bewusst **nicht** an `requireAdmin`. Ein Trainer ist ein
+Host ohne Admin-Recht und muss seine eigene Oberfläche trotzdem umstellen können; die Konto-ID kommt
+in beiden Fällen aus der Session, nie aus dem Body. Die Host-Konsole bietet die Auswahl direkt in der
+Kopfzeile an, damit ein laufendes Spiel nicht verlassen werden muss.
+
+Report: `docs/reports/phase-6-16-i18n-de-en.md`.
+
+---
+
 ## 14. Querschnittsthemen (in mehreren Phasen)
 
 | Thema                               | Phasen               | Vorschlag                                                                         |

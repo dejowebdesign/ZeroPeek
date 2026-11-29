@@ -20,6 +20,7 @@ import {
 
 import { ApiError, get, post, setCsrfToken } from '../api.js';
 import { el, render } from '../dom.js';
+import { t } from '../i18n.js';
 import { isCalm, setCalm, starfield } from '../starfield.js';
 import { startStarfield } from '../starfieldLayer.js';
 import { brand, button, errorText, field, notice, setBusy } from '../ui.js';
@@ -60,7 +61,7 @@ function calmToggle(): HTMLElement {
     'label',
     { class: 'auth__note', for: 'calm' },
     input,
-    el('span', null, 'Calm the star effects'),
+    el('span', null, t('settings.calm')),
   );
 }
 
@@ -92,7 +93,7 @@ function showSignIn(message?: string): void {
     autocomplete: 'current-password',
   });
   const feedback = el('div');
-  const submit = button('Sign in', {
+  const submit = button(t('common.signIn'), {
     variant: 'primary',
     type: 'submit',
   });
@@ -123,8 +124,8 @@ function showSignIn(message?: string): void {
         }
       },
     },
-    field('Username', username),
-    field('Password', password),
+    field(t('common.username'), username),
+    field(t('common.password'), password),
     message ? notice(message, 'info') : null,
     feedback,
     el('div', { class: 'auth__actions' }, submit),
@@ -139,17 +140,17 @@ function showSignIn(message?: string): void {
         el(
           'div',
           { class: 'auth__tabs', role: 'tablist' },
-          tab('Sign in', true),
-          tab('Register', false),
+          tab(t('common.signIn'), true, 'signin'),
+          tab(t('common.register'), false, 'register'),
         ),
-        el('h1', { class: 'auth__title' }, 'Sign in'),
-        el('p', { class: 'auth__subtitle muted' }, 'Host a game or continue your progress.'),
+        el('h1', { class: 'auth__title' }, t('common.signIn')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.signInHint')),
         form,
         el(
           'div',
           { class: 'auth__alt' },
-          el('span', { class: 'muted' }, 'Just here to play?'),
-          linkButton('Join a game instead', () => location.assign('./')),
+          el('span', { class: 'muted' }, t('auth.justHereToPlay')),
+          linkButton(t('auth.joinInstead'), () => location.assign('./')),
         ),
         calmToggle(),
       ),
@@ -160,10 +161,10 @@ function showSignIn(message?: string): void {
 
 /** A one-line "confirm your e-mail" notice with a resend action. */
 function unverifiedNotice(email: string): HTMLElement {
-  const resend = linkButton('Resend the link', async () => {
+  const resend = linkButton(t('auth.resendLink'), async () => {
     try {
       await post('/api/auth/resend', { email });
-      resend.replaceWith(notice('If that account exists, a new link is on its way.', 'success'));
+      resend.replaceWith(notice(t('auth.resendHint'), 'success'));
     } catch (error) {
       resend.replaceWith(notice(errorText(error), 'error'));
     }
@@ -171,7 +172,7 @@ function unverifiedNotice(email: string): HTMLElement {
   return el(
     'div',
     null,
-    notice('Please confirm your e-mail address before signing in.', 'error'),
+    notice(t('auth.confirmEmailFirst'), 'error'),
     el('p', { class: 'auth__note' }, resend),
   );
 }
@@ -196,7 +197,7 @@ function showRegister(): void {
   });
 
   const feedback = el('div');
-  const submit = button('Create account', { variant: 'primary', type: 'submit' });
+  const submit = button(t('common.createAccount'), { variant: 'primary', type: 'submit' });
 
   const form = el(
     'form',
@@ -236,9 +237,9 @@ function showRegister(): void {
         }
       },
     },
-    field('Display name', username, 'This is the name other players see.'),
-    field('E-mail', email, 'We send one confirmation link to this address.'),
-    field('Password', password, `At least ${PASSWORD_MIN_LENGTH} characters.`),
+    field(t('common.displayName'), username, t('auth.usernameHint')),
+    field(t('common.email'), email, t('auth.emailHint')),
+    field(t('common.password'), password, `${PASSWORD_MIN_LENGTH}+`),
     strength,
     feedback,
     el('div', { class: 'auth__actions' }, submit),
@@ -253,29 +254,21 @@ function showRegister(): void {
         el(
           'div',
           { class: 'auth__tabs', role: 'tablist' },
-          tab('Sign in', false),
-          tab('Register', true),
+          tab(t('common.signIn'), false, 'signin'),
+          tab(t('common.register'), true, 'register'),
         ),
-        el('h1', { class: 'auth__title' }, 'Create your account'),
-        el(
-          'p',
-          { class: 'auth__subtitle muted' },
-          'Optional. Keep your progress, avatar and history across games.',
-        ),
+        el('h1', { class: 'auth__title' }, t('auth.createAccountTitle')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.createAccountHint')),
         // Phase 6.8.1: a player account is a separate identity from a host
         // sign-in, so this always holds and reassures a host registering a
         // player account in the same browser.
-        el(
-          'p',
-          { class: 'auth__note' },
-          'This player account is separate from any host sign-in in this browser. Both can be active at the same time.',
-        ),
+        el('p', { class: 'auth__note' }, t('auth.separateAccount')),
         form,
         el(
           'div',
           { class: 'auth__alt' },
-          el('span', { class: 'muted' }, 'Already have an account?'),
-          linkButton('Sign in', () => showSignIn()),
+          el('span', { class: 'muted' }, t('auth.alreadyHaveAccount')),
+          linkButton(t('common.signIn'), () => showSignIn()),
         ),
         calmToggle(),
       ),
@@ -293,7 +286,7 @@ function showRegistered(email: string, mailSent: boolean): void {
         null,
         brand(),
         el('div', { class: 'auth__icon auth__icon--ok' }, '✉'),
-        el('h1', { class: 'auth__title' }, 'Check your inbox'),
+        el('h1', { class: 'auth__title' }, t('auth.checkInbox')),
         el(
           'p',
           { class: 'auth__subtitle muted' },
@@ -304,15 +297,15 @@ function showRegistered(email: string, mailSent: boolean): void {
         el(
           'div',
           { class: 'auth__actions' },
-          button('Back to sign in', { variant: 'secondary', onClick: () => showSignIn() }),
+          button(t('auth.backToSignIn'), { variant: 'secondary', onClick: () => showSignIn() }),
         ),
         el(
           'div',
           { class: 'auth__alt' },
-          el('span', { class: 'muted' }, 'Nothing arrived?'),
-          linkButton('Send it again', async () => {
+          el('span', { class: 'muted' }, t('auth.nothingArrived')),
+          linkButton(t('auth.sendAgain'), async () => {
             await post('/api/auth/resend', { email }).catch(() => undefined);
-            showSignIn('If that account exists, a new link is on its way.');
+            showSignIn(t('auth.resendHint'));
           }),
         ),
         calmToggle(),
@@ -324,7 +317,7 @@ function showRegistered(email: string, mailSent: boolean): void {
 /** Confirm an address from `#verify=<token>`. */
 async function showVerify(token: string): Promise<void> {
   renderRoot(
-    authFrame(el('div', null, brand(), el('p', { class: 'muted' }, 'Confirming your account…'))),
+    authFrame(el('div', null, brand(), el('p', { class: 'muted' }, t('auth.confirming')))),
   );
 
   try {
@@ -336,12 +329,12 @@ async function showVerify(token: string): Promise<void> {
           null,
           brand(),
           el('div', { class: 'auth__icon auth__icon--ok' }, '✓'),
-          el('h1', { class: 'auth__title' }, 'Account confirmed'),
-          el('p', { class: 'auth__subtitle muted' }, 'You can sign in now.'),
+          el('h1', { class: 'auth__title' }, t('auth.accountConfirmed')),
+          el('p', { class: 'auth__subtitle muted' }, t('auth.accountConfirmedHint')),
           el(
             'div',
             { class: 'auth__actions' },
-            button('Sign in', { variant: 'primary', onClick: () => showSignIn() }),
+            button(t('common.signIn'), { variant: 'primary', onClick: () => showSignIn() }),
           ),
           calmToggle(),
         ),
@@ -355,12 +348,12 @@ async function showVerify(token: string): Promise<void> {
           null,
           brand(),
           el('div', { class: 'auth__icon auth__icon--warn' }, '!'),
-          el('h1', { class: 'auth__title' }, 'Link not valid'),
+          el('h1', { class: 'auth__title' }, t('auth.linkInvalid')),
           el('p', { class: 'auth__subtitle muted' }, errorText(error)),
           el(
             'div',
             { class: 'auth__actions' },
-            button('Back to sign in', { variant: 'secondary', onClick: () => showSignIn() }),
+            button(t('auth.backToSignIn'), { variant: 'secondary', onClick: () => showSignIn() }),
           ),
           calmToggle(),
         ),
@@ -373,8 +366,14 @@ async function showVerify(token: string): Promise<void> {
 // Small helpers
 // ---------------------------------------------------------------------------
 
-/** A tab control. Clicking one switches to that screen. */
-function tab(label: string, active: boolean): HTMLElement {
+/**
+ * A tab control. Clicking one switches to that screen.
+ *
+ * The target is an explicit argument, not derived from the label: the label is
+ * translated, so comparing it to a string would break the moment the language
+ * changes. The active tab is inert rather than a no-op link.
+ */
+function tab(label: string, active: boolean, screen: 'signin' | 'register'): HTMLElement {
   return el(
     'button',
     {
@@ -382,7 +381,12 @@ function tab(label: string, active: boolean): HTMLElement {
       type: 'button',
       role: 'tab',
       'aria-selected': active ? 'true' : 'false',
-      onclick: () => (label === 'Register' ? showRegister() : showSignIn()),
+      ...(active ? { 'aria-disabled': 'true' } : {}),
+      onclick: () => {
+        if (active) return;
+        if (screen === 'register') showRegister();
+        else showSignIn();
+      },
     },
     label,
   );

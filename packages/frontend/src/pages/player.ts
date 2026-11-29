@@ -23,6 +23,7 @@ import { get } from '../api.js';
 import { playerAvatar } from '../avatar.js';
 import { applyRoundBackground, clearRoundBackground } from '../background.js';
 import { el, render } from '../dom.js';
+import { apply, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import { connectPlayer, request, type PlayerSocket } from '../socket.js';
 import { ClockSync } from '../clockSync.js';
@@ -118,7 +119,7 @@ function shell(
 function gameplayScreen(...children: Node[]): HTMLElement {
   return el(
     'section',
-    { class: 'centered player-game player-arena', 'aria-label': 'Live quiz arena' },
+    { class: 'centered player-game player-arena', 'aria-label': t('player.liveArena') },
     ...children,
   );
 }
@@ -245,11 +246,11 @@ const app: HTMLElement = appElement;
     const nickname = el('input', {
       class: 'input',
       maxlength: '16',
-      placeholder: 'Your name',
+      placeholder: t('player.yourName'),
       autocomplete: 'off',
     });
     const feedback = el('div', { class: 'join__feedback' });
-    const submit = button('Join', {
+    const submit = button(t('auth.joinInstead'), {
       variant: 'primary',
       onClick: async () => {
         feedback.replaceChildren();
@@ -295,23 +296,23 @@ const app: HTMLElement = appElement;
                 submit.click();
               },
             },
-            el('h1', { class: 'join__title' }, 'Join a game'),
-            el('p', { class: 'muted' }, 'Enter the PIN shown on the big screen.'),
+            el('h1', { class: 'join__title' }, t('player.joinTitle')),
+            el('p', { class: 'muted' }, t('player.joinHint')),
             account ? joinIdentityHint(account.username) : null,
-            field('Game PIN', pin),
+            field(t('player.gamePin'), pin),
             // A guest must supply a name; a signed-in player never re-enters one.
-            account ? null : field('Your name', nickname),
+            account ? null : field(t('player.yourName'), nickname),
             message ? notice(message, 'info') : null,
             feedback,
             el(
               'div',
               { class: 'join__actions join__account-actions' },
               submit,
-              button('Sign in', {
+              button(t('common.signIn'), {
                 variant: 'secondary',
                 onClick: () => location.assign('./auth.html#signin'),
               }),
-              button('Register', {
+              button(t('common.register'), {
                 variant: 'ghost',
                 onClick: () => location.assign('./auth.html#register'),
               }),
@@ -346,13 +347,13 @@ const app: HTMLElement = appElement;
               playerAvatar(session?.nickname ?? 'player', session?.avatar, { size: 'lg' }),
             ),
             el('h1', { class: 'join__title' }, `You're in, ${session?.nickname ?? 'player'}!`),
-            el('p', { class: 'muted' }, 'Look at the big screen. The game starts soon.'),
+            el('p', { class: 'muted' }, t('player.lookAtScreen')),
             el(
               'div',
               { class: 'lobby__status' },
               players.length
                 ? chip(`${players.length} player(s) joined`, 'cyan')
-                : spinner('Waiting for the host…'),
+                : spinner(t('player.waitingForHost')),
             ),
             players.length ? lobbyRoster(players, session?.playerId) : null,
           ),
@@ -381,8 +382,8 @@ const app: HTMLElement = appElement;
           el(
             'div',
             { class: 'card lobby anim-fade-in' },
-            el('h1', { class: 'join__title' }, 'Get ready!'),
-            el('p', { class: 'muted' }, 'The first question starts in'),
+            el('h1', { class: 'join__title' }, t('player.getReady')),
+            el('p', { class: 'muted' }, t('player.firstQuestionIn')),
             timer,
           ),
         ),
@@ -409,14 +410,14 @@ const app: HTMLElement = appElement;
     currentPrior = prior ?? null;
     let submitted = prior?.answered === true;
     const feedback = el('div');
-    if (submitted) feedback.replaceChildren(notice('Answer received.', 'success'));
+    if (submitted) feedback.replaceChildren(notice(t('player.answerReceived'), 'success'));
     const input = questionInput(question, async (answer) => {
       if (submitted || question.paused) return;
       submitted = true;
-      feedback.replaceChildren(spinner('Sending…'));
+      feedback.replaceChildren(spinner(t('player.sending')));
       try {
         await request(socket, 'player:answer', { questionId: question.id, answer });
-        feedback.replaceChildren(notice('Answer received.', 'success'));
+        feedback.replaceChildren(notice(t('player.answerReceived'), 'success'));
       } catch (error) {
         submitted = false;
         feedback.replaceChildren(notice(errorText(error), 'error'));
@@ -446,7 +447,7 @@ const app: HTMLElement = appElement;
       } else if (remainingMs !== null) {
         questionTimer = window.setTimeout(() => {
           closeInput();
-          if (!submitted) feedback.replaceChildren(notice('Time is up.', 'info'));
+          if (!submitted) feedback.replaceChildren(notice(t('player.timeUp'), 'info'));
         }, remainingMs);
       }
     }
@@ -469,7 +470,8 @@ const app: HTMLElement = appElement;
                 'span',
                 { class: 'player-question__topic' },
                 el('span', { class: 'player-question__topic-icon', 'aria-hidden': 'true' }, '⚖'),
-                question.category ?? (question.type === 'slide' ? 'Info' : 'Question'),
+                question.category ??
+                  (question.type === 'slide' ? t('player.liveArena') : t('common.question')),
               ),
               el(
                 'span',
@@ -479,7 +481,7 @@ const app: HTMLElement = appElement;
             ),
             el('h2', { class: 'player-question__prompt' }, question.text),
             el('div', { class: 'player-question__rule' }),
-            question.paused ? notice('The host paused the game.', 'info') : null,
+            question.paused ? notice(t('player.hostPaused'), 'info') : null,
             input,
             feedback,
           ),
@@ -504,7 +506,7 @@ const app: HTMLElement = appElement;
       { class: 'player-timer' },
       el(
         'div',
-        { class: 'player-timer__dial', role: 'timer', 'aria-label': 'Time remaining' },
+        { class: 'player-timer__dial', role: 'timer', 'aria-label': t('player.timeRemaining') },
         ring,
         el('span', { class: 'player-timer__label', 'aria-hidden': 'true' }, 'Time'),
       ),
@@ -550,7 +552,7 @@ const app: HTMLElement = appElement;
           el('span', { class: 'player-head__name' }, nickname),
           bar
             ? el('span', { class: 'player-head__level' }, `Level ${bar.level}`)
-            : el('span', { class: 'player-head__level' }, 'Guest'),
+            : el('span', { class: 'player-head__level' }, t('player.guest')),
           bar
             ? el('span', {
                 class: 'player-head__xp',
@@ -583,7 +585,7 @@ const app: HTMLElement = appElement;
               { class: 'player-stat' },
               el('span', { class: 'player-stat__icon', 'aria-hidden': 'true' }, '🏆'),
               el('span', { class: 'player-stat__value' }, `#${rank}`),
-              el('span', { class: 'player-stat__label' }, 'Place'),
+              el('span', { class: 'player-stat__label' }, t('common.place')),
             ),
         score !== undefined
           ? el(
@@ -591,7 +593,7 @@ const app: HTMLElement = appElement;
               { class: 'player-stat' },
               el('span', { class: 'player-stat__icon', 'aria-hidden': 'true' }, '★'),
               el('span', { class: 'player-stat__value' }, String(score)),
-              el('span', { class: 'player-stat__label' }, 'Points'),
+              el('span', { class: 'player-stat__label' }, t('common.points')),
             )
           : null,
         // The reference includes a separate settings glyph. Keep it decorative
@@ -601,8 +603,8 @@ const app: HTMLElement = appElement;
           {
             class: 'player-head__settings',
             'aria-disabled': 'true',
-            'aria-label': 'Settings unavailable during the quiz',
-            title: 'Settings unavailable during the quiz',
+            'aria-label': t('player.settingsUnavailable'),
+            title: t('player.settingsUnavailable'),
           },
           el('span', { 'aria-hidden': 'true' }, '⚙'),
         ),
@@ -621,20 +623,20 @@ const app: HTMLElement = appElement;
           : 'notice--info';
     const headline =
       result.outcome === 'correct'
-        ? `Correct! +${result.points}`
+        ? `${t('common.correct')} +${result.points}`
         : result.outcome === 'wrong'
-          ? 'Wrong answer'
+          ? t('common.wrong')
           : result.outcome === 'skipped'
-            ? 'Question skipped'
-            : 'No answer';
+            ? t('player.questionSkipped')
+            : t('player.noAnswer');
     const outcomeChip =
       result.outcome === 'correct'
-        ? chip('Correct', 'ok', true)
+        ? chip(t('common.correct'), 'ok', true)
         : result.outcome === 'wrong'
-          ? chip('Wrong', 'bad', true)
+          ? chip(t('common.wrong'), 'bad', true)
           : result.outcome === 'skipped'
-            ? chip('Not scored', 'muted', true)
-            : chip('No answer', 'muted', true);
+            ? chip(t('player.notScored'), 'muted', true)
+            : chip(t('player.noAnswer'), 'muted', true);
     const session = loadSession();
     const question = currentQuestion?.id === questionId ? currentQuestion : null;
     renderGameplay(
@@ -653,7 +655,11 @@ const app: HTMLElement = appElement;
               ? el(
                   'div',
                   { class: 'player-question__head' },
-                  el('span', { class: 'player-question__topic' }, question.category ?? 'Question'),
+                  el(
+                    'span',
+                    { class: 'player-question__topic' },
+                    question.category ?? t('common.question'),
+                  ),
                   el(
                     'span',
                     { class: 'player-question__counter' },
@@ -691,7 +697,7 @@ const app: HTMLElement = appElement;
           el(
             'div',
             { class: 'player-question__card player-state-card player-board__card' },
-            el('h1', { class: 'join__title player-board__title' }, 'Leaderboard'),
+            el('h1', { class: 'join__title player-board__title' }, t('player.leaderboard')),
             el(
               'ol',
               { class: 'leaderboard leaderboard--player' },
@@ -763,7 +769,7 @@ const app: HTMLElement = appElement;
             el(
               'div',
               { class: 'join__actions' },
-              button('Play again', {
+              button(t('player.playAgain'), {
                 variant: 'primary',
                 onClick: () => {
                   clearSession();
@@ -891,7 +897,7 @@ const app: HTMLElement = appElement;
     clearRoundBackground();
     clearSession();
     hostStatus = null;
-    showJoin('You were removed from the game by the host.');
+    showJoin(t('player.removedByHost'));
   });
 
   // ---------------------------------------------------------------------------
@@ -911,7 +917,7 @@ const app: HTMLElement = appElement;
       showJoin();
       return;
     }
-    render(app, shell('lobby', el('section', { class: 'centered' }, spinner('Reconnecting…'))));
+    render(app, shell('lobby', el('section', { class: 'centered' }, spinner(t('common.loading')))));
     request<PlayerSync>(socket, 'player:rejoin', {
       gameId: stored.gameId,
       playerId: stored.playerId,
@@ -920,7 +926,7 @@ const app: HTMLElement = appElement;
       .then((sync) => renderSync(sync))
       .catch(() => {
         clearSession();
-        showJoin('Your previous game has ended. Join again.');
+        showJoin(t('player.previousGameEnded'));
       });
   }
 
@@ -946,10 +952,14 @@ const app: HTMLElement = appElement;
   // read, so a host signed in on the same browser stays a guest on this surface.
   void (async () => {
     try {
-      const me = await get<{ user: { id: string; username: string; role: string } | null }>(
-        '/api/player-auth/me',
-      );
+      const me = await get<{
+        user: { id: string; username: string; role: string; language?: string } | null;
+      }>('/api/player-auth/me');
       account = me.user ? { id: me.user.id, username: me.user.username } : null;
+      // This surface renders in the signed-in player's own language. A guest has
+      // no account, so it stays on the default. Nothing here can reach the host
+      // screen, the beamer or another player.
+      apply(me.user?.language);
     } catch {
       account = null;
     }

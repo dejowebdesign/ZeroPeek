@@ -94,10 +94,14 @@ const DEFAULT_ROUTES: Array<{ match: RegExp; status?: number; body: unknown }> =
   { match: /\/api\/achievements$/, body: { achievements: [] } },
 ];
 
-const ME = { user: { id: 'p1', username: 'alice', role: 'PLAYER' }, csrfToken: 'csrf-token' };
+/** The signed-in player. `language: 'en'` keeps these assertions on the English catalogue. */
+const ME = {
+  user: { id: 'p1', username: 'alice', role: 'PLAYER', language: 'en' },
+  csrfToken: 'csrf-token',
+};
 
 const EMPTY_PROFILE = {
-  user: { id: 'p1', username: 'alice', role: 'PLAYER' },
+  user: { id: 'p1', username: 'alice', role: 'PLAYER', language: 'en' },
   profile: { selectedCharacterId: null, avatarConfig: null },
   stats: {
     gamesPlayed: 0,
@@ -110,7 +114,7 @@ const EMPTY_PROFILE = {
 };
 
 const FILLED_PROFILE = {
-  user: { id: 'p1', username: 'alice', role: 'PLAYER' },
+  user: { id: 'p1', username: 'alice', role: 'PLAYER', language: 'en' },
   profile: {
     selectedCharacterId: 'ethan',
     avatarConfig: {
@@ -210,8 +214,9 @@ describe('profile page', () => {
     await bootProfile();
 
     const text = APP().textContent ?? '';
-    expect(text).toContain('Player sign-in');
-    expect(text).toContain('Sign in');
+    // No account is signed in here, so the page renders in the default language.
+    expect(text).toContain('Spieler-Anmeldung');
+    expect(text).toContain('Anmelden');
     // The player context only: a host session is never consulted here.
     expect(calls.some((call) => /\/api\/auth\/me$/.test(call.url))).toBe(false);
     expect(calls.some((call) => /\/api\/profile$/.test(call.url))).toBe(false);
@@ -225,7 +230,7 @@ describe('profile page', () => {
     ]);
     await bootProfile();
 
-    expect(APP().textContent).toContain('Player sign-in');
+    expect(APP().textContent).toContain('Spieler-Anmeldung');
     expect(calls.some((call) => /\/api\/profile$/.test(call.url))).toBe(false);
   });
 
@@ -241,7 +246,8 @@ describe('profile page', () => {
         method: 'POST',
         body: () => {
           signedIn = true;
-          return { user: { id: 'p1' }, csrfToken: 'csrf-token' };
+          // The real endpoint answers with the full public user.
+          return { user: { id: 'p1', language: 'en' }, csrfToken: 'csrf-token' };
         },
       },
       { match: /\/api\/profile$/, body: FILLED_PROFILE },
@@ -277,7 +283,7 @@ describe('profile page', () => {
     signOut!.click();
 
     await vi.waitFor(() => {
-      expect(APP().textContent).toContain('Player sign-in');
+      expect(APP().textContent).toContain('Spieler-Anmeldung');
     });
     const logout = calls.find((call) => /\/api\/player-auth\/logout$/.test(call.url));
     expect(logout?.method).toBe('POST');

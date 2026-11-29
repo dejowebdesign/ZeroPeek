@@ -31,6 +31,7 @@ import {
 import { questionDisplay } from '@zeropeek/shared';
 
 import { el } from './dom.js';
+import { t } from './i18n.js';
 import { questionResult, solutionText } from './questionView.js';
 import { chip } from './ui.js';
 
@@ -130,41 +131,41 @@ export function hostActions(
 ): HostAction[] {
   switch (phase) {
     case 'lobby':
-      return [{ id: 'start', label: 'Start game', variant: 'primary' }];
+      return [{ id: 'start', label: t('host.startGame'), variant: 'primary' }];
     case 'lead':
       // The start countdown (Phase 6.9.1): the only host control is to skip it.
       // The engine refuses a skip from any other phase, so the button is offered
       // only where it is legal.
-      return [{ id: 'skipLead', label: 'Skip countdown', variant: 'primary' }];
+      return [{ id: 'skipLead', label: t('host.skipCountdown'), variant: 'primary' }];
     case 'question':
       // A paused question may only resume or be skipped: `engine.reveal` returns
       // unchanged while paused, so offering Reveal here would be a dead button.
       if (paused) {
         return [
-          { id: 'resume', label: 'Resume', variant: 'primary' },
-          { id: 'skip', label: 'Skip question', variant: 'danger' },
+          { id: 'resume', label: t('host.resume'), variant: 'primary' },
+          { id: 'skip', label: t('host.skipQuestion'), variant: 'danger' },
         ];
       }
       // A slide has no clock, so `engine.pause` refuses it; no Pause button then.
       const canPause = type !== 'slide';
       return [
-        { id: 'reveal', label: 'Reveal', variant: 'primary' },
+        { id: 'reveal', label: t('host.reveal'), variant: 'primary' },
         ...(canPause
-          ? [{ id: 'pause' as const, label: 'Pause', variant: 'primary' as const }]
+          ? [{ id: 'pause' as const, label: t('host.pause'), variant: 'primary' as const }]
           : []),
-        { id: 'skip', label: 'Skip question', variant: 'danger' },
+        { id: 'skip', label: t('host.skipQuestion'), variant: 'danger' },
       ];
     case 'reveal':
-      return [{ id: 'board', label: 'Leaderboard', variant: 'primary' }];
+      return [{ id: 'board', label: t('host.leaderboard'), variant: 'primary' }];
     case 'board':
       return [
         ...(hasNext
-          ? [{ id: 'next' as const, label: 'Next question', variant: 'primary' as const }]
+          ? [{ id: 'next' as const, label: t('host.nextQuestion'), variant: 'primary' as const }]
           : []),
-        { id: 'end', label: 'End game', variant: 'danger' },
+        { id: 'end', label: t('host.endGame'), variant: 'danger' },
       ];
     default:
-      return [{ id: 'home', label: 'Back to home', variant: 'primary' }];
+      return [{ id: 'home', label: t('host.backToHome'), variant: 'primary' }];
   }
 }
 
@@ -175,11 +176,11 @@ export function connectionStatus(status: HostConnectionStatus): {
 } {
   switch (status) {
     case 'connected':
-      return { label: 'Connected', tone: 'ok' };
+      return { label: t('host.connected'), tone: 'ok' };
     case 'reconnecting':
-      return { label: 'Reconnecting…', tone: 'warn' };
+      return { label: t('host.reconnecting'), tone: 'warn' };
     default:
-      return { label: 'Connection lost', tone: 'muted' };
+      return { label: t('host.connectionLost'), tone: 'muted' };
   }
 }
 

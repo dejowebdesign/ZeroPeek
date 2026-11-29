@@ -36,6 +36,9 @@ import type {
 import { CHARACTER_CATALOGUE, findCharacter, findCharacterAssets } from '@zeropeek/shared';
 
 import { ApiError, get, post, put, setCsrfToken } from '../api.js';
+import { DEFAULT_LANGUAGE } from '@zeropeek/shared';
+
+import { apply, onLanguageChange, t } from '../i18n.js';
 import { el, render } from '../dom.js';
 import { appShell } from '../navigation.js';
 import {
@@ -55,7 +58,7 @@ import { clearClaim, loadClaim } from '../claim.js';
 import { startStarfield } from '../starfieldLayer.js';
 
 interface PlayerMeResponse {
-  user: { id: string; username: string; role: string } | null;
+  user: { id: string; username: string; role: string; language?: string } | null;
   csrfToken?: string;
 }
 
@@ -77,10 +80,10 @@ function shell(children: Node[], actions: Node[] = []): HTMLElement {
   return appShell({
     role: 'player',
     active: 'profile',
-    title: 'Profile',
+    title: t('profile.title'),
     actions: [
       ...actions,
-      el('a', { class: 'btn btn-secondary btn-sm', href: HOME_URL }, 'Back to the game'),
+      el('a', { class: 'btn btn-secondary btn-sm', href: HOME_URL }, t('profile.backToGame')),
     ],
     children,
   });
@@ -93,9 +96,9 @@ function statusScreen(node: HTMLElement): HTMLElement {
 
 /** A human label for the account role. */
 function roleLabel(role: string): string {
-  if (role === 'ADMIN') return 'Administrator';
-  if (role === 'TRAINER') return 'Host';
-  return 'Player';
+  if (role === 'ADMIN') return t('profile.roleAdmin');
+  if (role === 'TRAINER') return t('profile.roleTrainer');
+  return t('profile.rolePlayer');
 }
 
 /**
@@ -121,8 +124,11 @@ function headline(view: ProfileView): HTMLElement {
         // An unknown id (stored before this list existed) is shown as-is rather
         // than hidden or silently changed.
         chosen
-          ? chip(`Character: ${character ? character.name : chosen}`, 'accent')
-          : chip('No character chosen', 'muted'),
+          ? chip(
+              t('profile.characterNamed', { name: character ? character.name : chosen }),
+              'accent',
+            )
+          : chip(t('profile.noCharacter'), 'muted'),
       ),
     ),
     // The portrait appears only when the chosen character has supplied artwork
@@ -131,7 +137,7 @@ function headline(view: ProfileView): HTMLElement {
       ? el('img', {
           class: 'profile__portrait',
           src: assets.previewPath,
-          alt: `${assets.name} portrait`,
+          alt: assets.name,
           loading: 'lazy',
           decoding: 'async',
         })
@@ -145,34 +151,27 @@ function statsSection(stats: ProfileStats): HTMLElement {
     return el(
       'section',
       { class: 'card' },
-      el('h3', { class: 'profile__section-title' }, 'Your statistics'),
-      emptyState(
-        'No finished games yet',
-        'Play a round to the end while signed in and your results will appear here.',
-      ),
+      el('h3', { class: 'profile__section-title' }, t('profile.yourStats')),
+      emptyState(t('profile.noGamesYet'), t('profile.noGamesHint')),
     );
   }
 
   return el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'Your statistics'),
+    el('h3', { class: 'profile__section-title' }, t('profile.yourStats')),
     el(
       'div',
       { class: 'grid grid--3 profile__stats' },
-      statTile(String(stats.wins), 'Games won'),
-      statTile(String(stats.podiums), 'Podium finishes'),
-      statTile(accuracyText(stats), 'Accuracy'),
-      statTile(String(stats.gamesPlayed), 'Games played'),
-      statTile(String(stats.correctAnswers), 'Correct answers'),
-      statTile(String(stats.answeredCount), 'Questions answered'),
+      statTile(String(stats.wins), t('profile.gamesWon')),
+      statTile(String(stats.podiums), t('profile.podiumFinishes')),
+      statTile(accuracyText(stats), t('profile.accuracy')),
+      statTile(String(stats.gamesPlayed), t('profile.gamesPlayed')),
+      statTile(String(stats.correctAnswers), t('profile.correctAnswers')),
+      statTile(String(stats.answeredCount), t('profile.questionsAnswered')),
     ),
     stats.accuracy === null
-      ? el(
-          'p',
-          { class: 'muted profile__hint' },
-          'Accuracy appears once you have answered a question.',
-        )
+      ? el('p', { class: 'muted profile__hint' }, t('profile.accuracyHint'))
       : null,
   );
 }
@@ -219,7 +218,11 @@ function characterSection(view: ProfileView): HTMLElement {
   const stored = view.profile.selectedCharacterId;
   const panel = el('div', { class: 'profile__picker' });
 
-  const save = button('Save character', { variant: 'primary', type: 'submit', disabled: true });
+  const save = button(t('profile.saveCharacter'), {
+    variant: 'primary',
+    type: 'submit',
+    disabled: true,
+  });
   const status = el('p', { class: 'profile__save-status', role: 'status' });
 
   // `null` means "nothing chosen yet" — a valid initial state, not an unknown
@@ -272,7 +275,7 @@ function characterSection(view: ProfileView): HTMLElement {
         status.className = 'profile__save-status';
         try {
           await put<ProfileView>('/api/profile', { selectedCharacterId: chosen });
-          toast('Character saved.', 'success');
+          toast(t('profile.characterSaved'), 'success');
           // Reload so the headline and the picker reflect the stored value, and
           // an unexpected server-side change can never leave the UI out of sync.
           await load();
@@ -289,7 +292,7 @@ function characterSection(view: ProfileView): HTMLElement {
       : el(
           'p',
           { class: 'muted profile__hint' },
-          `“${stored}” is not one of the characters on offer. Choose one below to replace it.`,
+          t('profile.unknownCharacter', { id: stored ?? '' }),
         ),
     el('div', { class: 'profile__save' }, save, status),
   );
@@ -297,12 +300,7 @@ function characterSection(view: ProfileView): HTMLElement {
   return el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'Your character'),
-    el(
-      'p',
-      { class: 'muted profile__hint' },
-      'Choose the Blockwelt-Helden figure you play as. Ethan and Maya have full artwork; the other figures follow once their files are supplied.',
-    ),
+    el('h3', { class: 'profile__section-title' }, t('profile.yourCharacter')),
     form,
   );
 }
@@ -328,24 +326,24 @@ function progressSection(view: ProgressView): HTMLElement {
   return el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'Progress'),
+    el('h3', { class: 'profile__section-title' }, t('profile.progress')),
     el(
       'div',
       { class: 'profile__stats' },
-      statTile(String(view.level), 'Level'),
-      statTile(String(view.xp), 'Experience'),
-      statTile(String(view.achievementsUnlocked), 'Achievements'),
+      statTile(String(view.level), t('profile.level')),
+      statTile(String(view.xp), t('profile.experience')),
+      statTile(String(view.achievementsUnlocked), t('profile.achievements')),
     ),
     progress(bar.xpIntoLevel, bar.xpIntoLevel + bar.xpToNextLevel, {
-      label: `Level ${view.level}`,
-      caption: `${bar.xpIntoLevel} / ${bar.xpIntoLevel + bar.xpToNextLevel} XP to level ${view.level + 1}`,
+      label: `${t('profile.level')} ${view.level}`,
+      caption: `${bar.xpIntoLevel} / ${bar.xpIntoLevel + bar.xpToNextLevel} XP · ${t('profile.level')} ${view.level + 1}`,
     }),
     el(
       'p',
       { class: 'muted profile__hint' },
       view.nextRewardLevel === null
-        ? 'Rewards for levelling up are still being finalised, so no item is granted yet.'
-        : `Next reward at level ${view.nextRewardLevel}.`,
+        ? t('profile.rewardsPending')
+        : t('profile.nextReward', { level: view.nextRewardLevel }),
     ),
   );
 }
@@ -361,13 +359,16 @@ function achievementRow(view: AchievementView): HTMLElement {
       { class: 'achievement__head' },
       el('span', { class: 'achievement__name' }, achievement.name),
       view.earned
-        ? chip('Unlocked', 'ok', true)
+        ? chip(t('profile.unlocked'), 'ok', true)
         : chip(`${view.current} / ${view.threshold}`, 'muted'),
     ),
     el('p', { class: 'muted achievement__hint' }, achievement.description),
     view.earned
       ? null
-      : progress(view.current, view.threshold, { label: 'Progress', caption: percent(view.ratio) }),
+      : progress(view.current, view.threshold, {
+          label: t('profile.progress'),
+          caption: percent(view.ratio),
+        }),
   );
 }
 
@@ -377,14 +378,14 @@ function achievementsSection(view: AchievementsView): HTMLElement {
     return el(
       'section',
       { class: 'card' },
-      el('h3', { class: 'profile__section-title' }, 'Achievements'),
-      emptyState('No achievements yet', 'Achievements will appear here once they are defined.'),
+      el('h3', { class: 'profile__section-title' }, t('profile.achievements')),
+      emptyState(t('profile.noAchievements'), t('profile.achievementsHint')),
     );
   }
   return el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'Achievements'),
+    el('h3', { class: 'profile__section-title' }, t('profile.achievements')),
     el(
       'ul',
       { class: 'achievements' },
@@ -410,12 +411,7 @@ function claimSection(onClaimed: () => void): HTMLElement | null {
   const container = el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'A finished round is waiting'),
-    el(
-      'p',
-      { class: 'muted' },
-      'You played this round as a guest. Claim it to add its points, XP and statistics to your account.',
-    ),
+    el('h3', { class: 'profile__section-title' }, t('profile.roundWaiting')),
     feedback,
   );
 
@@ -430,7 +426,7 @@ function claimSection(onClaimed: () => void): HTMLElement | null {
         container.remove();
         return;
       }
-      const redeem = button('Claim this round', {
+      const redeem = button(t('profile.claimRound'), {
         variant: 'primary',
         onClick: async () => {
           setBusy(redeem, true);
@@ -442,12 +438,7 @@ function claimSection(onClaimed: () => void): HTMLElement | null {
               token: claim.token,
             });
             clearClaim();
-            toast(
-              result.grantedXp > 0
-                ? `Round claimed — ${result.grantedXp} XP added.`
-                : 'Round claimed.',
-              'success',
-            );
+            toast(t('profile.roundClaimed'), 'success');
             onClaimed();
           } catch (error) {
             feedback.replaceChildren(notice(errorText(error), 'error'));
@@ -477,16 +468,16 @@ function inventoryLink(): HTMLElement {
   return el(
     'section',
     { class: 'card' },
-    el('h3', { class: 'profile__section-title' }, 'Your items'),
-    el(
-      'p',
-      { class: 'muted profile__hint' },
-      'Unlocked items and the equipment you wear are managed in your inventory.',
-    ),
+    el('h3', { class: 'profile__section-title' }, t('profile.yourItems')),
+    el('p', { class: 'muted profile__hint' }, t('profile.inventoryHint')),
     el(
       'div',
       { class: 'profile__save' },
-      el('a', { class: 'btn btn-primary btn-sm', href: './inventory.html' }, 'Open inventory'),
+      el(
+        'a',
+        { class: 'btn btn-primary btn-sm', href: './inventory.html' },
+        t('profile.openInventory'),
+      ),
     ),
   );
 }
@@ -514,9 +505,16 @@ function showProfile(
   );
 }
 
+/**
+ * Detaches the language listener while a session is live. Without this a
+ * sign-out would leave a subscriber that reloads the profile on the next
+ * language change, for an account that is no longer signed in.
+ */
+let detachLanguage: (() => void) | null = null;
+
 /** A sign-out control for the player context. */
 function signOutButton(): HTMLElement {
-  return button('Sign out', {
+  return button(t('common.signOut'), {
     variant: 'secondary',
     small: true,
     onClick: async () => {
@@ -526,6 +524,11 @@ function signOutButton(): HTMLElement {
         // Signing out is best-effort; the session may already be gone.
       }
       setCsrfToken('');
+      detachLanguage?.();
+      detachLanguage = null;
+      // The account is gone with the session, so the surface must not keep
+      // rendering in it — the next person at this browser gets the default.
+      apply(DEFAULT_LANGUAGE);
       renderSignIn();
     },
   });
@@ -540,7 +543,7 @@ function renderSignIn(message?: string): void {
     autocomplete: 'current-password',
   });
   const feedback = el('div');
-  const submit = button('Sign in', { variant: 'primary', type: 'submit' });
+  const submit = button(t('common.signIn'), { variant: 'primary', type: 'submit' });
 
   const form = el(
     'form',
@@ -551,11 +554,18 @@ function renderSignIn(message?: string): void {
         feedback.replaceChildren();
         setBusy(submit, true);
         try {
-          const result = await post<{ user: { id: string }; csrfToken?: string }>(
-            '/api/player-auth/login',
-            { username: username.value.trim(), password: password.value },
-          );
+          const result = await post<{
+            user: { id: string; language?: string };
+            csrfToken?: string;
+          }>('/api/player-auth/login', {
+            username: username.value.trim(),
+            password: password.value,
+          });
           if (result.csrfToken) setCsrfToken(result.csrfToken);
+          // The login response carries the account, so the surface switches to
+          // this player's language before the profile is drawn — no second
+          // round trip and no moment of the previous language.
+          apply(result.user.language);
           await load();
         } catch (error) {
           feedback.replaceChildren(notice(errorText(error), 'error'));
@@ -564,8 +574,8 @@ function renderSignIn(message?: string): void {
         }
       },
     },
-    field('Username', username),
-    field('Password', password),
+    field(t('common.username'), username),
+    field(t('common.password'), password),
     message ? notice(message, 'info') : null,
     feedback,
     el('div', { class: 'auth__actions' }, submit),
@@ -577,18 +587,14 @@ function renderSignIn(message?: string): void {
       el(
         'div',
         { class: 'profile__signin' },
-        el('h2', { class: 'profile__section-title' }, 'Player sign-in'),
-        el(
-          'p',
-          { class: 'muted' },
-          'Sign in with your player account to see your profile and choose your character.',
-        ),
+        el('h2', { class: 'profile__section-title' }, t('auth.playerSignIn')),
+        el('p', { class: 'muted' }, t('profile.signInHint')),
         form,
         el(
           'p',
           { class: 'muted profile__hint' },
-          'Hosting a game? Use the host sign-in on the ',
-          el('a', { href: './auth.html' }, 'sign-in page'),
+          `${t('profile.hostHint')} `,
+          el('a', { href: './auth.html' }, t('common.signIn')),
           '.',
         ),
       ),
@@ -641,6 +647,14 @@ async function boot(): Promise<void> {
   }
 
   if (me.csrfToken) setCsrfToken(me.csrfToken);
+  // This surface renders in the player's own account language; nothing here can
+  // affect the host screen or another player.
+  apply(me.user.language);
+  // Remember how to detach: after a sign-out the listener would re-load a
+  // profile the browser no longer has a session for.
+  detachLanguage = onLanguageChange(() => {
+    void load();
+  });
   await load();
 }
 

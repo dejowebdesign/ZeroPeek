@@ -23,6 +23,8 @@
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { normaliseLanguage, type Language } from '@zeropeek/shared';
+
 import { prisma } from './db.js';
 import { forbidden, unauthorized } from './errors.js';
 import { newCsrfToken, newSessionId, safeEqual } from './auth.js';
@@ -39,6 +41,13 @@ export interface SessionUser {
   username: string;
   email: string | null;
   role: 'ADMIN' | 'TRAINER' | 'PLAYER';
+  /**
+   * The account's interface language (Phase 6.16). Resolved with the session, so
+   * a surface can render in the signed-in account's language without a second
+   * request. Each session carries its own value: a host session and a player
+   * session in the same browser can therefore differ.
+   */
+  language: Language;
 }
 
 /** The authenticated context attached to a request. */
@@ -146,6 +155,7 @@ async function resolve(
       username: session.user.username,
       email: session.user.email,
       role: session.user.role,
+      language: normaliseLanguage(session.user.language),
     },
   };
 }

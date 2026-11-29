@@ -32,6 +32,7 @@ import {
 
 import { del, get, post, put, setCsrfToken, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
+import { apply, onLanguageChange, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import { questionForm, newQuestion } from '../questionForm.js';
 import { questionResult, solutionText } from '../questionView.js';
@@ -112,15 +113,15 @@ const app: HTMLElement = appElement;
     const search = el('input', {
       class: 'input',
       type: 'search',
-      placeholder: 'Search quizzes…',
-      'aria-label': 'Search quizzes',
+      placeholder: t('editor.searchPlaceholder'),
+      'aria-label': t('editor.searchQuizzes'),
     });
     const sort = el(
       'select',
-      { class: 'input', 'aria-label': 'Sort quizzes' },
-      el('option', { value: 'updated' }, 'Last changed'),
-      el('option', { value: 'title' }, 'Title'),
-      el('option', { value: 'questions' }, 'Question count'),
+      { class: 'input', 'aria-label': t('editor.sortQuizzes') },
+      el('option', { value: 'updated' }, t('editor.lastChanged')),
+      el('option', { value: 'title' }, t('editor.sortTitle')),
+      el('option', { value: 'questions' }, t('editor.sortQuestions')),
     );
     const count = el('p', { class: 'muted' });
     const list = el('ul', { class: 'quiz-list' });
@@ -136,48 +137,48 @@ const app: HTMLElement = appElement;
           el(
             'div',
             { class: 'quiz-list__meta' },
-            chip(`${quiz.questionCount} question${quiz.questionCount === 1 ? '' : 's'}`, 'default'),
+            chip(`${quiz.questionCount} ${t('editor.questions')}`, 'default'),
             quiz.category ? chip(quiz.category, 'accent') : null,
             quiz.difficulty ? chip(quiz.difficulty, 'cyan') : null,
-            el('span', { class: 'muted' }, `changed ${relativeTime(quiz.updatedAt)}`),
+            el('span', { class: 'muted' }, relativeTime(quiz.updatedAt)),
           ),
           quiz.description ? el('p', { class: 'muted' }, quiz.description) : null,
         ),
         el(
           'div',
           { class: 'quiz-list__actions' },
-          button('Edit', { variant: 'primary', onClick: () => void openQuiz(quiz.id) }),
-          button('Start', {
+          button(t('editor.edit'), { variant: 'primary', onClick: () => void openQuiz(quiz.id) }),
+          button(t('editor.start'), {
             onClick: () => (location.href = `./host.html?quiz=${encodeURIComponent(quiz.id)}`),
           }),
-          button('Duplicate', {
+          button(t('editor.duplicate'), {
             onClick: async () => {
               try {
                 await post(`/api/quizzes/${quiz.id}/duplicate`);
-                toast('Quiz duplicated.', 'success');
+                toast(t('editor.quizDuplicated'), 'success');
                 await showList();
               } catch (error) {
                 handleAuth(error);
               }
             },
           }),
-          button('Export', {
+          button(t('editor.export'), {
             onClick: () => {
               location.href = `/api/quizzes/${quiz.id}/export`;
             },
           }),
-          button('Delete', {
+          button(t('common.delete'), {
             variant: 'danger',
             onClick: () => {
               confirmDialog({
-                title: 'Delete this quiz?',
-                body: `"${quiz.title}" and its questions will be removed. Games that were already played keep their own frozen copy, so their results and reports stay intact. This cannot be undone.`,
-                confirmLabel: 'Delete quiz',
+                title: t('editor.deleteQuizQuestion'),
+                body: t('editor.deleteQuizBody', { quiz: quiz.title }),
+                confirmLabel: t('editor.deleteQuiz'),
                 onConfirm: () => {
                   void (async () => {
                     try {
                       await del(`/api/quizzes/${quiz.id}`);
-                      toast('Quiz deleted.', 'success');
+                      toast(t('editor.quizDeleted'), 'success');
                       await showList();
                     } catch (error) {
                       handleAuth(error);
@@ -209,7 +210,10 @@ const app: HTMLElement = appElement;
           return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
         });
 
-      count.textContent = `Showing ${visible.length} of ${quizzes.length} quiz${quizzes.length === 1 ? '' : 'zes'}`;
+      count.textContent = t('editor.showing', {
+        visible: String(visible.length),
+        total: String(quizzes.length),
+      });
       list.replaceChildren(
         ...(visible.length === 0
           ? [
@@ -217,10 +221,8 @@ const app: HTMLElement = appElement;
                 'li',
                 { class: 'card' },
                 emptyState(
-                  quizzes.length === 0 ? 'No quizzes yet' : 'Nothing matches',
-                  quizzes.length === 0
-                    ? 'Create your first quiz or import one.'
-                    : 'Try a different search term.',
+                  quizzes.length === 0 ? t('editor.noQuizzes') : t('editor.noMatches'),
+                  quizzes.length === 0 ? t('editor.noQuizzesHint') : t('editor.noMatchesHint'),
                 ),
               ),
             ]
@@ -236,19 +238,19 @@ const app: HTMLElement = appElement;
       appShell({
         role: 'host',
         active: 'quizzes',
-        badge: 'Editor',
+        badge: t('editor.title'),
         isAdmin,
-        title: 'Your quizzes',
+        title: t('editor.yourQuizzes'),
         actions: [
-          button('New quiz', { variant: 'primary', onClick: () => void createQuiz() }),
-          button('Import', { onClick: () => void importQuiz() }),
+          button(t('editor.newQuiz'), { variant: 'primary', onClick: () => void createQuiz() }),
+          button(t('editor.import'), { onClick: () => void importQuiz() }),
         ],
         children: [
           el(
             'div',
             { class: 'quiz-list__toolbar card' },
-            field('Search', search),
-            field('Sort by', sort),
+            field(t('editor.searchField'), search),
+            field(t('editor.sortBy'), sort),
           ),
           count,
           list,
@@ -263,9 +265,9 @@ const app: HTMLElement = appElement;
       // The server requires at least one question, so seed the new quiz with a
       // single choice question and open it for editing.
       const first = newQuestion('single');
-      first.text = 'New question';
+      first.text = t('editor.newQuestion');
       const quiz = await post<Quiz>('/api/quizzes', {
-        title: 'New quiz',
+        title: t('editor.newQuiz'),
         questions: [first],
       });
       await openQuiz(quiz.id);
@@ -291,7 +293,7 @@ const app: HTMLElement = appElement;
       try {
         const parsed = JSON.parse(await file.text()) as Partial<Quiz>;
         const quiz = await post<Quiz>('/api/quizzes/import', parsed);
-        toast('Quiz imported.', 'success');
+        toast(t('editor.quizImported'), 'success');
         await openQuiz(quiz.id);
       } catch (error) {
         handleAuth(error);
@@ -309,19 +311,19 @@ const app: HTMLElement = appElement;
     const description = el('input', {
       class: 'input',
       value: quiz.description,
-      placeholder: 'Description (optional)',
+      placeholder: t('editor.descriptionOptional'),
     });
     const category = el('input', {
       class: 'input',
       value: quiz.category ?? '',
       maxlength: String(LABEL_MAX),
-      placeholder: 'e.g. Geography (optional)',
+      placeholder: t('editor.categoryPlaceholder'),
     });
     const difficulty = el('input', {
       class: 'input',
       value: quiz.difficulty ?? '',
       maxlength: String(LABEL_MAX),
-      placeholder: 'e.g. Mixed (optional)',
+      placeholder: t('editor.difficultyPlaceholder'),
     });
 
     const list = el('div', { class: 'editor__questions' });
@@ -360,22 +362,22 @@ const app: HTMLElement = appElement;
                 'span',
                 { class: 'editor__controls' },
                 button('↑', {
-                  ariaLabel: `Move question ${index + 1} up`,
+                  ariaLabel: t('editor.moveQuestionUp', { index: String(index + 1) }),
                   disabled: index === 0,
                   onClick: () => move(index, index - 1),
                 }),
                 button('↓', {
-                  ariaLabel: `Move question ${index + 1} down`,
+                  ariaLabel: t('editor.moveQuestionDown', { index: String(index + 1) }),
                   disabled: index === quiz.questions.length - 1,
                   onClick: () => move(index, index + 1),
                 }),
-                button('Preview', {
-                  ariaLabel: `Preview question ${index + 1}`,
+                button(t('editor.preview'), {
+                  ariaLabel: t('editor.previewQuestion', { index: String(index + 1) }),
                   onClick: () => previewQuestion(question),
                 }),
-                button('Remove', {
+                button(t('editor.remove'), {
                   variant: 'danger',
-                  ariaLabel: `Remove question ${index + 1}`,
+                  ariaLabel: t('editor.removeQuestion', { index: String(index + 1) }),
                   // A quiz must keep at least one question (server rule), so the
                   // last remaining question cannot be removed.
                   disabled: quiz.questions.length === 1,
@@ -426,13 +428,13 @@ const app: HTMLElement = appElement;
         }),
       );
       if (quiz.questions.length === 0) {
-        list.append(emptyState('No questions yet', 'Add your first question below.'));
+        list.append(emptyState(t('editor.noQuestions'), t('editor.noQuestionsHint')));
       }
     };
 
     const addSelect = el(
       'select',
-      { class: 'input', 'aria-label': 'Question type' },
+      { class: 'input', 'aria-label': t('editor.questionType') },
       ...QUESTION_TYPE_IDS.map((id) =>
         el(
           'option',
@@ -441,7 +443,7 @@ const app: HTMLElement = appElement;
         ),
       ),
     );
-    const addButton = button('Add question', {
+    const addButton = button(t('editor.addQuestion'), {
       variant: 'primary',
       onClick: () => {
         quiz.questions.push(newQuestion(addSelect.value as QuestionType, quiz.defaultTimeLimit));
@@ -450,7 +452,7 @@ const app: HTMLElement = appElement;
       },
     });
 
-    const saveButton = button('Save', {
+    const saveButton = button(t('editor.save'), {
       variant: 'primary',
       onClick: async () => {
         const payload: Quiz = {
@@ -469,7 +471,7 @@ const app: HTMLElement = appElement;
         }
         try {
           current = await put<Quiz>(`/api/quizzes/${quiz.id}`, payload);
-          toast('Saved.', 'success');
+          toast(t('editor.saved'), 'success');
           showEditor();
         } catch (error) {
           handleAuth(error);
@@ -509,8 +511,11 @@ const app: HTMLElement = appElement;
       const total = issues.length;
       toast(
         unplaced > 0
-          ? `${total} problem(s) to fix: ${issues.map((issue) => issue.path).join(', ')}`
-          : `${total} problem(s) to fix in the marked questions.`,
+          ? t('editor.problems', {
+              count: String(total),
+              paths: issues.map((issue) => issue.path).join(', '),
+            })
+          : t('editor.problemsMarked', { count: String(total) }),
         'error',
       );
     };
@@ -518,10 +523,10 @@ const app: HTMLElement = appElement;
     // Metadata autosave. Only the title/description/category/difficulty are
     // autosaved – deliberately not the question list, which is replaced wholesale
     // on the server and is only written by an explicit Save.
-    const saveState = el('span', { class: 'editor__save-state muted' }, 'all changes saved');
+    const saveState = el('span', { class: 'editor__save-state muted' }, t('editor.allSaved'));
     let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleAutosave = (): void => {
-      saveState.textContent = 'saving…';
+      saveState.textContent = t('editor.saving');
       if (autosaveTimer) clearTimeout(autosaveTimer);
       autosaveTimer = setTimeout(() => {
         void (async () => {
@@ -534,14 +539,14 @@ const app: HTMLElement = appElement;
             difficulty: difficulty.value.trim() || undefined,
           };
           if (!validateQuiz(next).ok) {
-            saveState.textContent = 'not saved – check the title';
+            saveState.textContent = t('editor.notSavedCheckTitle');
             return;
           }
           try {
             current = await put<Quiz>(`/api/quizzes/${current.id}`, next);
-            saveState.textContent = 'all changes saved';
+            saveState.textContent = t('editor.allSaved');
           } catch {
-            saveState.textContent = 'could not save';
+            saveState.textContent = t('editor.notSaved');
           }
         })();
       }, 900);
@@ -556,10 +561,10 @@ const app: HTMLElement = appElement;
       appShell({
         role: 'host',
         active: 'quizzes',
-        badge: 'Editor',
+        badge: t('editor.title'),
         isAdmin,
-        title: 'Edit quiz',
-        actions: [button('Back', { onClick: () => void showList() }), saveButton],
+        title: t('editor.editQuiz'),
+        actions: [button(t('editor.back'), { onClick: () => void showList() }), saveButton],
         children: [
           el(
             'div',
@@ -567,28 +572,28 @@ const app: HTMLElement = appElement;
             el(
               'div',
               { class: 'grid grid--2' },
-              field('Title', title),
-              field('Description', description),
+              field(t('editor.titleField'), title),
+              field(t('editor.description'), description),
             ),
             el(
               'div',
               { class: 'grid grid--2' },
-              field('Category', category),
-              field('Difficulty', difficulty),
+              field(t('editor.category'), category),
+              field(t('editor.difficulty'), difficulty),
             ),
             saveState,
           ),
           el(
             'div',
             { class: 'editor__section-head' },
-            el('h2', { class: 'section-title' }, 'Questions'),
-            el('span', { class: 'muted' }, 'Drag to reorder, or use ↑ / ↓'),
+            el('h2', { class: 'section-title' }, t('editor.questions')),
+            el('span', { class: 'muted' }, t('editor.dragToReorder')),
           ),
           list,
           el(
             'div',
             { class: 'card editor__add' },
-            el('h3', null, 'Add a question'),
+            el('h3', null, t('editor.addHeading')),
             addSelect,
             addButton,
           ),
@@ -601,7 +606,7 @@ const app: HTMLElement = appElement;
   function previewQuestion(question: Question): void {
     const label = QUESTION_TYPES[question.type as QuestionType]?.label ?? question.type;
     const { close } = dialog({
-      title: 'Preview',
+      title: t('editor.preview'),
       body: el(
         'div',
         null,
@@ -612,7 +617,7 @@ const app: HTMLElement = appElement;
           solutionText(question),
         ),
       ),
-      actions: [button('Close', { variant: 'ghost', onClick: () => close() })],
+      actions: [button(t('editor.close'), { variant: 'ghost', onClick: () => close() })],
     });
   }
 
@@ -620,15 +625,22 @@ const app: HTMLElement = appElement;
   // it cannot rely on the host page having logged in already.
   void (async () => {
     try {
-      const session = await get<{ user: { role?: string } | null; csrfToken?: string }>(
-        '/api/auth/me',
-      );
+      const session = await get<{
+        user: { role?: string; language?: string } | null;
+        csrfToken?: string;
+      }>('/api/auth/me');
       if (!session.user) {
         location.href = './host.html';
         return;
       }
       isAdmin = session.user.role === 'ADMIN';
       if (session.csrfToken) setCsrfToken(session.csrfToken);
+      // The editor renders in the signed-in host's own language.
+      apply(session.user.language);
+      onLanguageChange(() => {
+        if (current) showEditor();
+        else void showList();
+      });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         location.href = './host.html';

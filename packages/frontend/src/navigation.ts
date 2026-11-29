@@ -21,6 +21,8 @@
  */
 
 import { el } from './dom.js';
+import { t } from './i18n.js';
+import type { MessageKey } from './messages.js';
 import { brand } from './ui.js';
 
 /** The surface a user is on. A capability, not a database role (briefing §5). */
@@ -30,8 +32,13 @@ export type ShellRole = 'player' | 'host';
 export interface NavItem {
   /** Stable identifier, used to mark the current page. */
   id: string;
-  /** Visible label. */
-  label: string;
+  /**
+   * The message key for the visible label. A key rather than a finished string,
+   * so the entry renders in whatever language the current surface is in — the
+   * navigation is shared by both roles and must not freeze one language into a
+   * module-level constant (Phase 6.16).
+   */
+  labelKey: MessageKey;
   /** Target URL. Absent for an entry that is not built yet. */
   href?: string;
   /**
@@ -51,11 +58,11 @@ export const MOBILE_PRIMARY_LIMIT = 5;
  * real profile page (Phase 6.6), which requires a signed-in account.
  */
 export const PLAYER_NAV: readonly NavItem[] = [
-  { id: 'lobby', label: 'Lobby', href: './', icon: '⌂' },
-  { id: 'questions', label: 'Questions', icon: '?' },
-  { id: 'inventory', label: 'Inventory', href: './inventory.html', icon: '▦' },
-  { id: 'profile', label: 'Profile', href: './profile.html', icon: '☺' },
-  { id: 'settings', label: 'Settings', icon: '⚙' },
+  { id: 'lobby', labelKey: 'nav.lobby', href: './', icon: '⌂' },
+  { id: 'questions', labelKey: 'nav.questions', icon: '?' },
+  { id: 'inventory', labelKey: 'nav.inventory', href: './inventory.html', icon: '▦' },
+  { id: 'profile', labelKey: 'nav.profile', href: './profile.html', icon: '☺' },
+  { id: 'settings', labelKey: 'nav.settings', href: './settings.html', icon: '⚙' },
 ];
 
 /**
@@ -69,16 +76,21 @@ export const PLAYER_NAV: readonly NavItem[] = [
  * entry: the dashboard *is* the preparation surface.
  */
 export const HOST_NAV: readonly NavItem[] = [
-  { id: 'overview', label: 'Overview', href: './host.html', icon: '⌂' },
-  { id: 'quizzes', label: 'Quizzes & questions', href: './editor.html', icon: '✎' },
-  { id: 'backgrounds', label: 'Backgrounds', icon: '▤' },
-  { id: 'lobby', label: 'Players & lobby', icon: '☰' },
-  { id: 'avatars', label: 'Inventory & avatars', icon: '▦' },
-  { id: 'reports', label: 'Reports', icon: '▥' },
+  { id: 'overview', labelKey: 'nav.overview', href: './host.html', icon: '⌂' },
+  { id: 'quizzes', labelKey: 'nav.quizzes', href: './editor.html', icon: '✎' },
+  { id: 'backgrounds', labelKey: 'nav.backgrounds', icon: '▤' },
+  { id: 'lobby', labelKey: 'nav.playersLobby', icon: '☰' },
+  { id: 'avatars', labelKey: 'nav.avatars', icon: '▦' },
+  { id: 'reports', labelKey: 'nav.reports', icon: '▥' },
 ];
 
 /** The administrator entry, appended only for an admin. */
-export const ADMIN_ITEM: NavItem = { id: 'admin', label: 'Admin', href: './admin.html', icon: '★' };
+export const ADMIN_ITEM: NavItem = {
+  id: 'admin',
+  labelKey: 'nav.admin',
+  href: './admin.html',
+  icon: '★',
+};
 
 /** Options that widen the host navigation without changing the player one. */
 export interface NavOptions {
@@ -113,8 +125,11 @@ export function isAvailable(item: NavItem): boolean {
 /** One navigation entry, as an anchor or a disabled placeholder. */
 function navItem(item: NavItem, active: string, compact: boolean): HTMLElement {
   const current = item.id === active;
+  // Resolved at render time, not stored: a page that repaints after a language
+  // change gets the new label without rebuilding the navigation data.
+  const text = t(item.labelKey);
   const icon = el('span', { class: 'nav__icon', 'aria-hidden': 'true' }, item.icon);
-  const label = el('span', { class: 'nav__label' }, item.label);
+  const label = el('span', { class: 'nav__label' }, text);
 
   if (!isAvailable(item)) {
     return el(
@@ -122,11 +137,11 @@ function navItem(item: NavItem, active: string, compact: boolean): HTMLElement {
       {
         class: 'nav__item nav__item--soon',
         'aria-disabled': 'true',
-        title: `${item.label} – coming soon`,
+        title: t('nav.soonTitle', { label: text }),
       },
       icon,
       compact ? null : label,
-      compact ? null : el('span', { class: 'nav__soon' }, 'Soon'),
+      compact ? null : el('span', { class: 'nav__soon' }, t('nav.soon')),
     );
   }
 
@@ -137,7 +152,7 @@ function navItem(item: NavItem, active: string, compact: boolean): HTMLElement {
       href: item.href,
       // A compact rail hides the label visually; the name stays for assistive tech.
       ...(current ? { 'aria-current': 'page' } : {}),
-      ...(compact ? { 'aria-label': item.label } : {}),
+      ...(compact ? { 'aria-label': text } : {}),
     },
     icon,
     compact ? null : label,
@@ -151,8 +166,13 @@ export interface AppShellOptions {
   active: string;
   /** The page heading, rendered as the single `<h1>` in the main region. */
   title?: string;
-  /** A short caption shown next to the brand, e.g. "Host". */
-  badge?: string;
+  /**
+   * A short caption shown next to the brand, e.g. "Host".
+   *
+   * `true` renders the localised default caption. A string is used as given, for
+   * a caller that needs its own text.
+   */
+  badge?: string | boolean;
   /** When set, the brand logo links there (the admin dashboard does this). */
   brandHref?: string;
   /** Append the admin entry (host role only). */
@@ -194,6 +214,10 @@ export function appShell(options: AppShellOptions): HTMLElement {
   // bar, so it is omitted entirely rather than left as an empty strip.
   const showTop = !hideBrand || Boolean(badge) || actions.length > 0;
 
+  // Localised at render time: the shell is rebuilt on a language change, so the
+  // caption follows the account's language without a module-level constant.
+  const badgeText = badge === true ? t('brand.badgeHost') : badge || null;
+
   const topBar = showTop
     ? el(
         'header',
@@ -202,7 +226,7 @@ export function appShell(options: AppShellOptions): HTMLElement {
           'div',
           { class: 'shell__brand' },
           hideBrand ? null : brand(brandHref ? { href: brandHref } : {}),
-          badge ? el('span', { class: 'shell__badge' }, badge) : null,
+          badgeText ? el('span', { class: 'shell__badge' }, badgeText) : null,
         ),
         actions.length ? el('div', { class: 'shell__actions' }, ...actions) : null,
       )
@@ -210,13 +234,13 @@ export function appShell(options: AppShellOptions): HTMLElement {
 
   const sideNav = el(
     'nav',
-    { class: 'nav nav--side', 'aria-label': 'Main navigation' },
+    { class: 'nav nav--side', 'aria-label': t('nav.main') },
     ...navItems(role, nav).map((item) => navItem(item, active, false)),
   );
 
   const bottomNav = el(
     'nav',
-    { class: 'nav nav--bottom', 'aria-label': 'Main navigation' },
+    { class: 'nav nav--bottom', 'aria-label': t('nav.main') },
     ...mobileNavItems(role, nav).map((item) => navItem(item, active, true)),
     moreItem(role, nav, active),
   );
@@ -261,7 +285,7 @@ function moreItem(role: ShellRole, nav: NavOptions, active: string): Node | null
         ...(current ? { 'aria-current': 'page' } : {}),
       },
       el('span', { class: 'nav__icon', 'aria-hidden': 'true' }, '⋯'),
-      el('span', { class: 'nav__label' }, 'More'),
+      el('span', { class: 'nav__label' }, t('nav.more')),
     ),
     el(
       'div',
@@ -276,7 +300,7 @@ function moreItem(role: ShellRole, nav: NavOptions, active: string): Node | null
             ...(available ? { href: item.href } : { 'aria-disabled': 'true' }),
             ...(current ? { 'aria-current': 'page' } : {}),
           },
-          item.label,
+          t(item.labelKey),
         );
       }),
     ),

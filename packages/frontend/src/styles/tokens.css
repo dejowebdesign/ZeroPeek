@@ -495,6 +495,18 @@ body::before {
   border-color: var(--accent);
 }
 
+/**
+ * A compact input for a toolbar: the top bar's language picker, which must not
+ * make the header taller. Same glass, border and focus ring as `.input`, only the
+ * height and horizontal padding shrink — one component, not a second look.
+ */
+.input--compact {
+  width: auto;
+  min-height: 0;
+  padding: 0.35rem 0.6rem;
+  font-size: var(--type-label);
+}
+
 /** Invalid input: danger border plus a field-level message below it. */
 .input[aria-invalid='true'] {
   border-color: color-mix(in srgb, var(--bad) 65%, transparent);

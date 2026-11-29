@@ -15,13 +15,17 @@
 import {
   PASSWORD_MIN_LENGTH,
   USERNAME_MIN_LENGTH,
+  LANGUAGES,
+  LANGUAGE_NAMES,
   validatePassword,
   validateUsername,
+  type Language,
   type ValidationIssue,
 } from '@zeropeek/shared';
 
-import { get, post, setCsrfToken, ApiError } from '../api.js';
+import { get, post, put, setCsrfToken, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
+import { apply, onLanguageChange, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import {
   button,
@@ -52,7 +56,7 @@ interface User {
 }
 
 interface MeResponse {
-  user: { id: string; username: string; role: UserRole } | null;
+  user: { id: string; username: string; role: UserRole; language?: Language } | null;
   csrfToken?: string;
 }
 
@@ -82,9 +86,9 @@ interface AdminView {
 }
 
 function roleLabel(role: UserRole): string {
-  if (role === 'ADMIN') return 'Administrator';
-  if (role === 'TRAINER') return 'Trainer';
-  return 'Player';
+  if (role === 'ADMIN') return t('admin.roleAdmin');
+  if (role === 'TRAINER') return t('admin.roleTrainer');
+  return t('admin.rolePlayer');
 }
 
 /**
@@ -109,7 +113,7 @@ async function refresh(view: AdminView): Promise<void> {
     // The list could not be loaded: replace it with a clear message rather than
     // leaving an empty box that looks like "no users".
     view.listWrap.replaceChildren(
-      notice(`The user list could not be loaded. ${errorText(error)}`, 'error'),
+      notice(t('admin.loadFailed', { error: errorText(error) }), 'error'),
     );
   }
 }
@@ -119,18 +123,13 @@ function paint(users: User[], view: AdminView): void {
   const admins = users.filter((user) => user.role === 'ADMIN').length;
   const disabled = users.filter((user) => user.disabled).length;
   view.summary.replaceChildren(
-    statTile(String(users.length), users.length === 1 ? 'account' : 'accounts'),
-    statTile(String(admins), admins === 1 ? 'administrator' : 'administrators'),
-    statTile(String(disabled), 'disabled'),
+    statTile(String(users.length), t('admin.accounts')),
+    statTile(String(admins), t('admin.roleAdmin')),
+    statTile(String(disabled), t('admin.disabled')),
   );
 
   if (users.length === 0) {
-    view.listWrap.replaceChildren(
-      emptyState(
-        'No accounts yet',
-        'Use "Add a user" above to create the first trainer or administrator account.',
-      ),
-    );
+    view.listWrap.replaceChildren(emptyState(t('admin.noAccounts'), t('admin.noAccountsHint')));
     return;
   }
 
@@ -152,17 +151,17 @@ function row(user: User, view: AdminView): HTMLElement {
     el(
       'option',
       { value: 'PLAYER', ...(user.role === 'PLAYER' ? { selected: true } : {}) },
-      'Player',
+      t('admin.rolePlayer'),
     ),
     el(
       'option',
       { value: 'TRAINER', ...(user.role === 'TRAINER' ? { selected: true } : {}) },
-      'Trainer',
+      t('admin.roleTrainer'),
     ),
     el(
       'option',
       { value: 'ADMIN', ...(user.role === 'ADMIN' ? { selected: true } : {}) },
-      'Administrator',
+      t('admin.roleAdmin'),
     ),
   );
   roleSelect.disabled = isSelf;
@@ -172,7 +171,7 @@ function row(user: User, view: AdminView): HTMLElement {
     changeRole(user, nextRole, roleSelect, view);
   });
 
-  const toggle = button(user.disabled ? 'Enable' : 'Disable', {
+  const toggle = button(user.disabled ? t('admin.enable') : t('admin.disable'), {
     small: true,
     variant: user.disabled ? 'secondary' : 'ghost',
     // An admin cannot disable their own account; the server enforces it, and the
@@ -185,21 +184,21 @@ function row(user: User, view: AdminView): HTMLElement {
           async () => {
             await post(`/api/admin/users/${user.id}/disabled`, { disabled: false });
           },
-          `${user.username} enabled.`,
+          `${user.username}: ${t('admin.active')}`,
           view,
         );
         return;
       }
       confirmDialog({
-        title: 'Disable this account?',
-        body: `${user.username} will no longer be able to sign in. Existing sessions are ended immediately. This can be reversed at any time.`,
-        confirmLabel: 'Disable account',
+        title: t('admin.disableQuestion'),
+        body: t('admin.disableBody', { user: user.username }),
+        confirmLabel: t('admin.disableAccount'),
         onConfirm: () => {
           void mutate(
             async () => {
               await post(`/api/admin/users/${user.id}/disabled`, { disabled: true });
             },
-            `${user.username} disabled.`,
+            `${user.username}: ${t('admin.disabled')}`,
             view,
           );
         },
@@ -212,14 +211,14 @@ function row(user: User, view: AdminView): HTMLElement {
     null,
     el(
       'td',
-      { 'data-label': 'User' },
+      { 'data-label': t('admin.users') },
       el('strong', null, user.username),
-      isSelf ? el('span', { class: 'muted' }, ' (you)') : null,
+      isSelf ? el('span', { class: 'muted' }, ` (${t('common.you')})`) : null,
       user.email ? el('div', { class: 'muted' }, user.email) : null,
     ),
     el(
       'td',
-      { 'data-label': 'Role' },
+      { 'data-label': t('admin.role') },
       el(
         'div',
         { class: 'admin__cell' },
@@ -229,23 +228,27 @@ function row(user: User, view: AdminView): HTMLElement {
     ),
     el(
       'td',
-      { 'data-label': 'Status' },
+      { 'data-label': t('common.status') },
       el(
         'div',
         { class: 'admin__cell' },
-        chip(user.disabled ? 'Disabled' : 'Active', user.disabled ? 'bad' : 'ok', true),
+        chip(
+          user.disabled ? t('admin.disabled') : t('admin.active'),
+          user.disabled ? 'bad' : 'ok',
+          true,
+        ),
         emailStatusChip(user),
       ),
     ),
     el(
       'td',
-      { 'data-label': 'Actions' },
+      { 'data-label': t('common.actions') },
       el(
         'div',
         { class: 'admin__actions' },
         toggle,
         verifyButton(user, view),
-        button('Reset password', { small: true, onClick: () => resetPassword(user) }),
+        button(t('admin.resetPassword'), { small: true, onClick: () => resetPassword(user) }),
       ),
     ),
   );
@@ -257,9 +260,9 @@ function row(user: User, view: AdminView): HTMLElement {
  * shown as plain facts; only an unconfirmed address is a call to action.
  */
 function emailStatusChip(user: User): HTMLElement {
-  if (!user.email) return chip('No e-mail', 'muted');
-  if (user.emailVerifiedAt) return chip('E-mail confirmed', 'ok', true);
-  return chip('E-mail unconfirmed', 'warn', true);
+  if (!user.email) return chip(t('admin.noEmail'), 'muted');
+  if (user.emailVerifiedAt) return chip(t('admin.emailConfirmed'), 'ok', true);
+  return chip(t('admin.emailUnconfirmed'), 'warn', true);
 }
 
 /**
@@ -269,14 +272,14 @@ function emailStatusChip(user: User): HTMLElement {
  */
 function verifyButton(user: User, view: AdminView): HTMLElement | null {
   if (!user.email || user.emailVerifiedAt) return null;
-  return button('Confirm e-mail', {
+  return button(t('admin.confirmEmail'), {
     small: true,
     variant: 'secondary',
     onClick: () => {
       confirmDialog({
-        title: 'Confirm this e-mail?',
+        title: t('admin.confirmEmailQuestion'),
         body: `${user.username} (${user.email}) will be marked as confirmed and can sign in immediately. This is meant for accounts whose confirmation e-mail could not be delivered. The password, role, sessions and game data are not touched.`,
-        confirmLabel: 'Confirm e-mail',
+        confirmLabel: t('admin.confirmEmail'),
         onConfirm: () => {
           void mutate(
             async () => {
@@ -323,7 +326,7 @@ function changeRole(
 ): void {
   let confirmed = false;
   const { close } = dialog({
-    title: 'Change role?',
+    title: t('admin.changeRoleQuestion'),
     body: el(
       'div',
       null,
@@ -332,15 +335,15 @@ function changeRole(
         'p',
         { class: 'muted' },
         nextRole === 'ADMIN'
-          ? 'This account gains full administrative rights, including user management.'
+          ? t('admin.roleAdminHint')
           : nextRole === 'TRAINER'
-            ? 'This account gains the host areas (quizzes and games) but no administrative rights.'
-            : 'This account loses all staff access and becomes a player. It can only join games.',
+            ? t('admin.roleTrainerHint')
+            : t('admin.rolePlayerHint'),
       ),
     ),
     actions: [
-      button('Cancel', { variant: 'ghost', onClick: () => close() }),
-      button('Change role', {
+      button(t('common.cancel'), { variant: 'ghost', onClick: () => close() }),
+      button(t('admin.changeRole'), {
         variant: 'primary',
         onClick: () => {
           confirmed = true;
@@ -349,7 +352,7 @@ function changeRole(
             async () => {
               await post(`/api/admin/users/${user.id}/role`, { role: nextRole });
             },
-            `Role updated for ${user.username}.`,
+            `${user.username}: ${roleLabel(nextRole)}`,
             view,
           );
         },
@@ -370,17 +373,21 @@ function resetPassword(user: User): void {
     autocomplete: 'new-password',
   });
   const error = el('span', { class: 'field__error' });
-  const node = field('New password', password, `At least ${PASSWORD_MIN_LENGTH} characters.`);
+  const node = field(
+    t('admin.newPassword'),
+    password,
+    t('admin.passwordHint', { min: PASSWORD_MIN_LENGTH }),
+  );
   node.append(error);
   const form = el('form', null, node);
-  const submit = button('Save', {
+  const submit = button(t('common.save'), {
     variant: 'primary',
     onClick: () => form.requestSubmit(),
   });
   const { close } = dialog({
-    title: `Reset password for ${user.username}`,
+    title: `${t('admin.resetPassword')} – ${user.username}`,
     body: form,
-    actions: [button('Cancel', { variant: 'ghost', onClick: () => close() }), submit],
+    actions: [button(t('common.cancel'), { variant: 'ghost', onClick: () => close() }), submit],
   });
   form.addEventListener('submit', (event: Event) => {
     event.preventDefault();
@@ -398,7 +405,7 @@ function resetPassword(user: User): void {
       try {
         await post(`/api/admin/users/${user.id}/password`, { password: value });
         close();
-        toast(`Password reset for ${user.username}.`, 'success');
+        toast(`${t('common.saved')} ${user.username}`, 'success');
       } catch (err) {
         if (handleAuthError(err)) return;
         error.textContent = errorText(err);
@@ -409,6 +416,66 @@ function resetPassword(user: User): void {
     })();
   });
   password.focus();
+}
+
+/**
+ * The host's interface-language card (Phase 6.16).
+ *
+ * It sits in the admin area because this is where a staff account configures
+ * itself, but it changes only the **signed-in account's own** view. The id comes
+ * from the session on the server, so an administrator cannot use it to switch
+ * another account. It governs the host dashboard, the editor and these admin
+ * pages — never the beamer text of a running game, and never a player's screen.
+ */
+function languageCard(): HTMLElement {
+  const select = el(
+    'select',
+    { class: 'input' },
+    ...LANGUAGES.map((language: Language) =>
+      el(
+        'option',
+        { value: language, ...(language === me?.language ? { selected: true } : {}) },
+        LANGUAGE_NAMES[language],
+      ),
+    ),
+  );
+
+  const save = button(t('common.save'), {
+    variant: 'primary',
+    onClick: () => {
+      void (async () => {
+        setBusy(save, true);
+        try {
+          const result = await put<{ language: Language }>('/api/host/language', {
+            language: select.value,
+          });
+          if (me) me.language = result.language;
+          // Applied from the server's answer, then the page rebuilds in the new
+          // language. The language change itself re-renders (see `onLanguageChange`).
+          apply(result.language);
+          toast(t('common.languageSaved'), 'success');
+        } catch (error) {
+          if (handleAuthError(error)) return;
+          toast(errorText(error), 'error');
+        } finally {
+          setBusy(save, false);
+        }
+      })();
+    },
+  });
+
+  return el(
+    'section',
+    { class: 'card' },
+    el('h2', { class: 'section-title' }, t('admin.language')),
+    el('p', { class: 'muted' }, t('admin.languageHint')),
+    el(
+      'div',
+      { class: 'grid grid--2' },
+      field(t('common.language'), select, t('settings.hostHint')),
+    ),
+    el('div', { class: 'admin__form-actions' }, save),
+  );
 }
 
 /** The user management screen. */
@@ -425,10 +492,10 @@ async function showUsers(): Promise<void> {
       el(
         'tr',
         null,
-        el('th', null, 'User'),
-        el('th', null, 'Role'),
-        el('th', null, 'Status'),
-        el('th', null, 'Actions'),
+        el('th', null, t('admin.users')),
+        el('th', null, t('admin.role')),
+        el('th', null, t('common.status')),
+        el('th', null, t('common.actions')),
       ),
     ),
     tbody,
@@ -440,22 +507,26 @@ async function showUsers(): Promise<void> {
   const roleSelect = el(
     'select',
     { class: 'input' },
-    el('option', { value: 'TRAINER' }, 'Trainer'),
-    el('option', { value: 'ADMIN' }, 'Administrator'),
-    el('option', { value: 'PLAYER' }, 'Player'),
+    el('option', { value: 'TRAINER' }, t('admin.roleTrainer')),
+    el('option', { value: 'ADMIN' }, t('admin.roleAdmin')),
+    el('option', { value: 'PLAYER' }, t('admin.rolePlayer')),
   );
   const feedback = el('div');
-  const submit = button('Create user', { type: 'submit', variant: 'primary' });
+  const submit = button(t('admin.createUser'), { type: 'submit', variant: 'primary' });
 
   const usernameField = field(
-    'Username',
+    t('common.username'),
     username,
-    `At least ${USERNAME_MIN_LENGTH} characters. Stored lower-cased.`,
+    t('admin.usernameHint', { min: USERNAME_MIN_LENGTH }),
   );
   const usernameError = el('span', { class: 'field__error' });
   usernameField.append(usernameError);
 
-  const passwordField = field('Password', password, `At least ${PASSWORD_MIN_LENGTH} characters.`);
+  const passwordField = field(
+    t('common.password'),
+    password,
+    t('admin.passwordHint', { min: PASSWORD_MIN_LENGTH }),
+  );
   const passwordError = el('span', { class: 'field__error' });
   passwordField.append(passwordError);
 
@@ -502,7 +573,7 @@ async function showUsers(): Promise<void> {
             username.value = '';
             password.value = '';
             showFieldIssues([]);
-            feedback.replaceChildren(notice('User created.', 'success'));
+            feedback.replaceChildren(notice(t('admin.userCreated'), 'success'));
             await refresh(view);
           } catch (error) {
             if (handleAuthError(error)) return;
@@ -518,8 +589,14 @@ async function showUsers(): Promise<void> {
         })();
       },
     },
-    el('h2', { class: 'section-title' }, 'Add a user'),
-    el('div', { class: 'grid grid--3' }, usernameField, passwordField, field('Role', roleSelect)),
+    el('h2', { class: 'section-title' }, t('admin.addUser')),
+    el(
+      'div',
+      { class: 'grid grid--3' },
+      usernameField,
+      passwordField,
+      field(t('admin.role'), roleSelect),
+    ),
     feedback,
     el('div', { class: 'admin__form-actions' }, submit),
   );
@@ -532,18 +609,19 @@ async function showUsers(): Promise<void> {
       badge: 'Admin',
       isAdmin: true,
       brandHref: ADMIN_HOME,
-      title: 'Users',
+      title: t('admin.title'),
       actions: [
-        button('Host', { onClick: () => (location.href = './host.html') }),
-        button('Editor', { onClick: () => (location.href = './editor.html') }),
+        button(t('host.title'), { onClick: () => (location.href = './host.html') }),
+        button(t('editor.title'), { onClick: () => (location.href = './editor.html') }),
       ],
       children: [
         el(
           'section',
           { class: 'wrap' },
           summary,
+          languageCard(),
           createForm,
-          el('h2', { class: 'section-title' }, 'Accounts'),
+          el('h2', { class: 'section-title' }, t('admin.accounts')),
           listWrap,
         ),
       ],
@@ -569,9 +647,15 @@ void (async () => {
     if (session.csrfToken) setCsrfToken(session.csrfToken);
     me = session.user;
     if (me.role !== 'ADMIN') {
-      render(app, notice('This page requires an administrator account.', 'error'));
+      render(app, notice(t('admin.requiresAdmin'), 'error'));
       return;
     }
+    // The host surface renders in this account's language. Rebuilding after a
+    // change keeps every label (and the table) in step without a reload.
+    apply(me.language);
+    onLanguageChange(() => {
+      void showUsers();
+    });
     await showUsers();
   } catch (error) {
     if (handleAuthError(error)) return;

@@ -31,6 +31,7 @@ import { EQUIPMENT_SLOTS, findCharacter } from '@zeropeek/shared';
 
 import { ApiError, get, post, setCsrfToken } from '../api.js';
 import { el, render } from '../dom.js';
+import { apply, onLanguageChange, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import { SLOT_LABELS, avatarPreview, itemThumb } from '../avatar.js';
 import {
@@ -47,7 +48,7 @@ import {
 import { startStarfield } from '../starfieldLayer.js';
 
 interface PlayerMeResponse {
-  user: { id: string; username: string; role: string } | null;
+  user: { id: string; username: string; role: string; language?: string } | null;
   csrfToken?: string;
 }
 
@@ -60,10 +61,10 @@ function shell(children: Node[], actions: Node[] = []): HTMLElement {
   return appShell({
     role: 'player',
     active: 'inventory',
-    title: 'Inventory',
+    title: t('inventory.title'),
     actions: [
       ...actions,
-      el('a', { class: 'btn btn-secondary btn-sm', href: './profile.html' }, 'Profile'),
+      el('a', { class: 'btn btn-secondary btn-sm', href: './profile.html' }, t('nav.profile')),
     ],
     children,
   });
@@ -118,11 +119,8 @@ function loadoutSection(
     return el(
       'section',
       { class: 'card' },
-      el('h3', { class: 'profile__section-title' }, 'Equipped'),
-      emptyState(
-        'Nothing equipped yet',
-        'Choose a character on your profile first. Each character owns its own items.',
-      ),
+      el('h3', { class: 'profile__section-title' }, t('inventory.equipped')),
+      emptyState(t('inventory.nothingEquipped'), t('inventory.chooseCharacterFirst')),
     );
   }
 
@@ -142,7 +140,7 @@ function loadoutSection(
         : el(
             'span',
             { class: 'avatar__loadout-value' },
-            el('span', { class: 'avatar__loadout-empty muted' }, 'Nothing equipped'),
+            el('span', { class: 'avatar__loadout-empty muted' }, t('inventory.nothingEquipped')),
           );
       return el(
         'li',
@@ -153,7 +151,7 @@ function loadoutSection(
           ? el(
               'span',
               { class: 'avatar__loadout-action' },
-              button('Unequip', {
+              button(t('inventory.unequip'), {
                 variant: 'secondary',
                 small: true,
                 onClick: () => void onUnequip(slot),
@@ -195,12 +193,12 @@ function itemRow(
   const control = !item.owned
     ? null
     : item.equipped
-      ? button('Unequip', {
+      ? button(t('inventory.unequip'), {
           variant: 'secondary',
           small: true,
           onClick: () => void onUnequip(slot),
         })
-      : button('Equip', {
+      : button(t('inventory.equip'), {
           variant: 'primary',
           small: true,
           onClick: () => void onEquip(item.item.id),
@@ -223,8 +221,11 @@ function itemRow(
         'span',
         { class: 'inventory__state' },
         item.owned
-          ? chip(item.equipped ? 'Equipped' : 'Owned', item.equipped ? 'ok' : 'cyan')
-          : chip('Locked', 'muted'),
+          ? chip(
+              item.equipped ? t('inventory.equipped') : t('inventory.owned'),
+              item.equipped ? 'ok' : 'cyan',
+            )
+          : chip(t('inventory.locked'), 'muted'),
         item.unlockHint ? el('span', { class: 'muted inventory__hint' }, item.unlockHint) : null,
       ),
     ),
@@ -243,11 +244,8 @@ function itemsSection(
     return el(
       'section',
       { class: 'card' },
-      el('h3', { class: 'profile__section-title' }, 'Items'),
-      emptyState(
-        'No items yet',
-        'Choose a character on your profile first. Each character owns its own items.',
-      ),
+      el('h3', { class: 'profile__section-title' }, t('inventory.items')),
+      emptyState(t('inventory.noItems'), t('inventory.chooseCharacterFirst')),
     );
   }
   return el(
@@ -270,7 +268,7 @@ function showInventory(view: InventoryView): void {
   const equip = async (itemId: string): Promise<void> => {
     try {
       await post<AvatarConfig>('/api/inventory/equip', { itemId });
-      toast('Item equipped.', 'success');
+      toast(t('inventory.itemEquipped'), 'success');
       // Reload so the stored equipment is what the page reflects.
       await load();
     } catch (error) {
@@ -281,7 +279,7 @@ function showInventory(view: InventoryView): void {
   const unequip = async (slot: EquipmentSlot): Promise<void> => {
     try {
       await post<AvatarConfig>('/api/inventory/unequip', { slot });
-      toast('Item unequipped.', 'success');
+      toast(t('inventory.itemUnequipped'), 'success');
       await load();
     } catch (error) {
       toast(errorText(error), 'error');
@@ -300,13 +298,13 @@ function showInventory(view: InventoryView): void {
           el(
             'div',
             { class: 'profile__identity' },
-            el('h2', { class: 'profile__name' }, 'Your inventory'),
+            el('h2', { class: 'profile__name' }, t('inventory.yourInventory')),
             el(
               'div',
               { class: 'profile__chips' },
               view.characterId
                 ? chip(`Character: ${characterName}`, 'accent')
-                : chip('No character chosen', 'muted'),
+                : chip(t('inventory.noCharacter'), 'muted'),
             ),
           ),
         ),
@@ -326,7 +324,7 @@ function renderSignIn(): void {
     autocomplete: 'current-password',
   });
   const feedback = el('div');
-  const submit = button('Sign in', { variant: 'primary', type: 'submit' });
+  const submit = button(t('common.signIn'), { variant: 'primary', type: 'submit' });
 
   const form = el(
     'form',
@@ -337,11 +335,15 @@ function renderSignIn(): void {
         feedback.replaceChildren();
         setBusy(submit, true);
         try {
-          const result = await post<{ csrfToken?: string }>('/api/player-auth/login', {
+          const result = await post<{
+            user?: { language?: string };
+            csrfToken?: string;
+          }>('/api/player-auth/login', {
             username: username.value.trim(),
             password: password.value,
           });
           if (result.csrfToken) setCsrfToken(result.csrfToken);
+          apply(result.user?.language);
           await load();
         } catch (error) {
           feedback.replaceChildren(notice(errorText(error), 'error'));
@@ -350,8 +352,8 @@ function renderSignIn(): void {
         }
       },
     },
-    field('Username', username),
-    field('Password', password),
+    field(t('common.username'), username),
+    field(t('common.password'), password),
     feedback,
     el('div', { class: 'auth__actions' }, submit),
   );
@@ -362,12 +364,8 @@ function renderSignIn(): void {
       el(
         'div',
         { class: 'profile__signin' },
-        el('h2', { class: 'profile__section-title' }, 'Player sign-in'),
-        el(
-          'p',
-          { class: 'muted' },
-          'Sign in with your player account to see your inventory and progress.',
-        ),
+        el('h2', { class: 'profile__section-title' }, t('auth.playerSignIn')),
+        el('p', { class: 'muted' }, t('inventory.signInHint')),
         form,
       ),
     ),
@@ -411,6 +409,11 @@ async function boot(): Promise<void> {
   }
 
   if (me.csrfToken) setCsrfToken(me.csrfToken);
+  // The player's own account language; nothing here reaches another surface.
+  apply(me.user.language);
+  onLanguageChange(() => {
+    void load();
+  });
   await load();
 }
 
