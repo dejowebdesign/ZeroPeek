@@ -190,6 +190,119 @@ function stringList(
   return wrap;
 }
 
+/** Editable answer options with their correctness controls on the same row. */
+function answerOptions(
+  get: () => Question,
+  update: (patch: Partial<Question>) => void,
+  mode: 'single' | 'multiple',
+): HTMLElement {
+  const wrap = el('div', { class: 'string-list' });
+  const paint = (): void => {
+    const question = get();
+    if (question.type !== mode) return;
+    wrap.replaceChildren(
+      ...question.options.map((value, index) => {
+        const answer = textInput(
+          value,
+          (next) => {
+            const current = get();
+            if (current.type !== mode) return;
+            const options = [...current.options];
+            options[index] = next;
+            update({ options });
+          },
+          { maxlength: OPTION_TEXT_MAX },
+        );
+        let selector: HTMLElement;
+        if (mode === 'single') {
+          const single = question as Extract<Question, { type: 'single' }>;
+          selector = el(
+            'label',
+            { class: 'radio' },
+            el('input', {
+              type: 'radio',
+              name: `correct-${question.id}`,
+              ...(single.correctIndex === index ? { checked: true } : {}),
+              onchange: () => update({ correctIndex: index }),
+            }),
+            el('span', null, 'Correct'),
+          );
+        } else {
+          const multiple = question as Extract<Question, { type: 'multiple' }>;
+          selector = el(
+            'label',
+            { class: 'checkbox' },
+            el('input', {
+              type: 'checkbox',
+              ...(multiple.correctIndices.includes(index) ? { checked: true } : {}),
+              onchange: (event: Event) => {
+                const current = get();
+                if (current.type !== 'multiple') return;
+                const selected = new Set(current.correctIndices);
+                if ((event.target as HTMLInputElement).checked) selected.add(index);
+                else selected.delete(index);
+                update({ correctIndices: [...selected].sort((a, b) => a - b) });
+              },
+            }),
+            el('span', null, 'Correct'),
+          );
+        }
+
+        return el(
+          'div',
+          { class: 'string-list__row' },
+          answer,
+          selector,
+          button('✕', {
+            variant: 'danger',
+            onClick: () => {
+              const current = get();
+              if (current.type !== mode || current.options.length <= MIN_ANSWER_OPTIONS) return;
+              const options = [...current.options];
+              options.splice(index, 1);
+              if (mode === 'single') {
+                const oldIndex = (current as Extract<Question, { type: 'single' }>).correctIndex;
+                update({
+                  options,
+                  correctIndex:
+                    oldIndex === index
+                      ? Math.min(index, options.length - 1)
+                      : oldIndex > index
+                        ? oldIndex - 1
+                        : oldIndex,
+                });
+              } else {
+                const remaining = (
+                  current as Extract<Question, { type: 'multiple' }>
+                ).correctIndices
+                  .filter((correct) => correct !== index)
+                  .map((correct) => (correct > index ? correct - 1 : correct));
+                if (remaining.length === 0) remaining.push(Math.min(index, options.length - 1));
+                update({ options, correctIndices: remaining });
+              }
+              paint();
+            },
+          }),
+        );
+      }),
+    );
+    if (question.options.length < MAX_ANSWER_OPTIONS) {
+      wrap.append(
+        button('+ Add', {
+          onClick: () => {
+            const current = get();
+            if (current.type !== mode || current.options.length >= MAX_ANSWER_OPTIONS) return;
+            update({ options: [...current.options, ''] });
+            paint();
+          },
+        }),
+      );
+    }
+  };
+  paint();
+  return wrap;
+}
+
 /** The shared header fields (prompt, time limit, points, optional labels). */
 function commonFields(get: () => Question, onChange: (next: Question) => void): HTMLElement {
   const question = get();
@@ -282,30 +395,8 @@ export function questionForm(question: Question, onChange: (next: Question) => v
     case 'single': {
       form.append(
         el('p', { class: 'muted' }, 'Mark the correct option.'),
-        stringList([...question.options], (options) => update({ options }), {
-          min: MIN_ANSWER_OPTIONS,
-          max: MAX_ANSWER_OPTIONS,
-          maxlength: OPTION_TEXT_MAX,
-        }),
+        answerOptions(() => latest, update, 'single'),
       );
-      const radios = el(
-        'div',
-        { class: 'radio-row' },
-        ...question.options.map((_, index) =>
-          el(
-            'label',
-            { class: 'radio' },
-            el('input', {
-              type: 'radio',
-              name: `correct-${question.id}`,
-              ...(index === question.correctIndex ? { checked: true } : {}),
-              onchange: () => update({ correctIndex: index }),
-            }),
-            el('span', null, `#${index + 1}`),
-          ),
-        ),
-      );
-      form.append(field('Correct option', radios));
       break;
     }
 
@@ -340,35 +431,8 @@ export function questionForm(question: Question, onChange: (next: Question) => v
     case 'multiple': {
       form.append(
         el('p', { class: 'muted' }, 'Mark every correct option.'),
-        stringList([...question.options], (options) => update({ options }), {
-          min: MIN_ANSWER_OPTIONS,
-          max: MAX_ANSWER_OPTIONS,
-          maxlength: OPTION_TEXT_MAX,
-        }),
+        answerOptions(() => latest, update, 'multiple'),
       );
-      const boxes = el(
-        'div',
-        { class: 'radio-row' },
-        ...question.options.map((_, index) =>
-          el(
-            'label',
-            { class: 'checkbox' },
-            el('input', {
-              type: 'checkbox',
-              ...(question.correctIndices.includes(index) ? { checked: true } : {}),
-              onchange: (event: Event) => {
-                const checked = (event.target as HTMLInputElement).checked;
-                const set = new Set(question.correctIndices);
-                if (checked) set.add(index);
-                else set.delete(index);
-                update({ correctIndices: [...set].sort((a, b) => a - b) });
-              },
-            }),
-            el('span', null, `#${index + 1}`),
-          ),
-        ),
-      );
-      form.append(field('Correct options', boxes));
       break;
     }
 

@@ -42,7 +42,43 @@ function single(): Question {
   };
 }
 
+function multiple(): Question {
+  return {
+    id: 'q1',
+    text: '',
+    timeLimit: 20,
+    points: 'standard',
+    type: 'multiple',
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    correctIndices: [0],
+  };
+}
+
 describe('questionForm', () => {
+  it('preserves multiple correct answers when the selection is changed repeatedly', () => {
+    let latest: Question = multiple();
+    const form = questionForm(latest, (next) => {
+      latest = next;
+    });
+    const choices = [...form.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+    if (choices.length !== 4) throw new Error('Expected four correct-answer checkboxes');
+
+    choices[1]!.checked = true;
+    choices[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+    choices[0]!.checked = false;
+    choices[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(latest.type === 'multiple' && latest.correctIndices).toEqual([1]);
+  });
+
+  it('places each multiple-choice correctness checkbox beside its answer', () => {
+    const form = questionForm(multiple(), () => {});
+    const rows = [...form.querySelectorAll('.string-list__row')];
+
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.querySelector('input[type="checkbox"]'))).toBe(true);
+  });
+
   it('keeps an edit to one field when another field is edited afterwards', () => {
     let latest: Question = single();
     const form = questionForm(latest, (next) => {
@@ -53,9 +89,12 @@ describe('questionForm', () => {
     expect(latest.text).toBe('What is the capital of France?');
 
     // Typing an option must not revert the prompt to the empty original.
-    const [first, second] = [
-      ...form.querySelectorAll('.string-list__row input'),
-    ] as HTMLInputElement[];
+    const first = form.querySelector(
+      '.string-list__row input:not([type]), .string-list__row input[type="text"]',
+    ) as HTMLInputElement | null;
+    const second = form.querySelectorAll(
+      '.string-list__row input:not([type]), .string-list__row input[type="text"]',
+    )[1] as HTMLInputElement | undefined;
     if (!first || !second) throw new Error('Expected at least two option inputs');
     edit(first, 'Paris');
     edit(second, 'Berlin');
