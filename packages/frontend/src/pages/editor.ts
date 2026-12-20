@@ -35,6 +35,7 @@ import { el, render } from '../dom.js';
 import { apply, onLanguageChange, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
 import { questionForm, newQuestion } from '../questionForm.js';
+import { shouldStartQuestionDrag } from '../questionDrag.js';
 import { questionResult, solutionText } from '../questionView.js';
 import {
   button,
@@ -398,6 +399,12 @@ const app: HTMLElement = appElement;
           // alternative required for accessibility, so this only adds a second,
           // optional way to reorder.
           article.addEventListener('dragstart', (event) => {
+            // Let text inputs keep native mouse selection. Without this guard,
+            // dragging across an answer field starts moving the whole card.
+            if (!shouldStartQuestionDrag(event.target)) {
+              event.preventDefault();
+              return;
+            }
             dragFrom = index;
             article.classList.add('editor__question--dragging');
             event.dataTransfer?.setData('text/plain', String(index));
