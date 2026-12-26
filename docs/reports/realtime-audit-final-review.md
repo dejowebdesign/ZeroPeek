@@ -178,3 +178,36 @@ recorded so the release decision is not made on a misleading all-green:
 Neither of these is fixed in this branch by design (no environment or test-
 framework changes, no large refactorings). Both are listed as open items in §4.
 
+## 7. GitHub / Pull Request
+
+- Branch `fix/audit-realtime-stability` is pushed and opened as
+  **PR #85** against `main`:
+  <https://github.com/dejowebdesign/ZeroPeek/pull/85> (6 files).
+- PR #85 did **not** exist before this review; it was created as part of it.
+- No credentials were bypassed and nothing was merged into `main`; the PR stays
+  open pending the target-hardware checks in §4.
+
+## 8. Release decision
+
+| Check | Result |
+| --- | --- |
+| Points counted exactly once (`acceptAnswer`/`reveal`/`refund`) | **Pass** — regression test `counts every answer exactly once` green |
+| No re-add after restart / no double points on repeated events | **Pass** — single write at store time; no second `applyDeltas` on `reveal` |
+| Refunds consistent | **Pass** |
+| Transactions consistent | **Pass** (engine tests) |
+| Frontend timer/socket leaks | **Pass by inspection** — no leaked `setInterval` on page leave; `player.ts`/`host.ts` not mounted; `design-system` ring cleanup covered by a test. No frontend file changed in this branch. |
+| 50-participant load — correctness (burst, paced, reconnect, rate-limit) | **Pass** on local box |
+| 50-participant load — 150 ms paced target | **Pass** locally (p95 ≈ 149 ms) |
+| 50-participant load — same-instant 150 ms burst | **Not met** on this 2-core box (p95 ≈ 444 ms; DB-pool queueing) → re-measure on target |
+| 75-participant safety buffer | **Unverified locally** (scenario written, skipped on 2-vCPU box) → run on target |
+| Backend full suite | **Pass** — 473 passed, 1 skipped (75), 0 failed; `typecheck`/`lint`/`format:check` green |
+| Frontend full suite | **Blocked** — 40 pre-existing `localStorage`-undefined failures (environment, byte-identical to `main`) |
+
+**Recommendation:** the audit changes are safe and internally consistent; the
+points-invariant and timer/leak questions are closed. The two numeric load
+claims that are **not** certified on this 2-core container — the same-instant
+150 ms burst and the 75-participant buffer — must be re-run on the Umbrel target
+(PR §4 checklist) before declaring 50-participant load success. Do not merge or
+deploy until those two target-hardware checks pass and the frontend runner's
+`localStorage` gap is fixed.
+
