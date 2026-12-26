@@ -384,7 +384,13 @@ describe.skipIf(!available)('game engine integration', () => {
     // All three players answer the last question at once, so the "everyone
     // answered" branch is reached by concurrent submissions.
     await Promise.allSettled(playerIds.map((id) => engine.submitAnswer(gameId, id, last.id, 1)));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The auto-reveal fires once the answered count reaches the roster. Poll for
+    // it with a bound instead of a fixed 20 ms, which races the last
+    // transaction under a loaded database.
+    const waitStart = Date.now();
+    while (reveals < 1 && Date.now() - waitStart < 3000) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
 
     expect(reveals).toBe(1);
     expect((await engine.get(gameId)).phase).toBe('reveal');

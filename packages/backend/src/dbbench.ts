@@ -41,28 +41,57 @@ async function setup(n: number) {
   for (let i = 0; i < n; i++) {
     players.push(
       await prisma.gamePlayer.create({
-        data: { gameId: game.id, nickname: `p${i}-${randomUUID().slice(0, 6)}`, token: randomUUID() },
+        data: {
+          gameId: game.id,
+          nickname: `p${i}-${randomUUID().slice(0, 6)}`,
+          token: randomUUID(),
+        },
       }),
     );
   }
   return { game, players };
 }
 
-async function answerTransaction(gameId: string, playerId: string, questionId: string): Promise<number> {
+async function answerTransaction(
+  gameId: string,
+  playerId: string,
+  questionId: string,
+): Promise<number> {
   const start = performance.now();
   if (mode === 'create') {
     // One statement instead of a two-statement transaction: the player totals
     // are authoritative in memory; the DB row is the durable record.
     await prisma.playerAnswer.create({
-      data: { gameId, playerId, questionId, answer: { value: 1 }, correctness: 1, points: 100, elapsedMs: 1000, flagged: false },
+      data: {
+        gameId,
+        playerId,
+        questionId,
+        answer: { value: 1 },
+        correctness: 1,
+        points: 100,
+        elapsedMs: 1000,
+        flagged: false,
+      },
     });
     return performance.now() - start;
   }
   await prisma.$transaction([
     prisma.playerAnswer.create({
-      data: { gameId, playerId, questionId, answer: { value: 1 }, correctness: 1, points: 100, elapsedMs: 1000, flagged: false },
+      data: {
+        gameId,
+        playerId,
+        questionId,
+        answer: { value: 1 },
+        correctness: 1,
+        points: 100,
+        elapsedMs: 1000,
+        flagged: false,
+      },
     }),
-    prisma.gamePlayer.update({ where: { id: playerId }, data: { score: 100, correctCount: 1, totalTimeMs: 1000 } }),
+    prisma.gamePlayer.update({
+      where: { id: playerId },
+      data: { score: 100, correctCount: 1, totalTimeMs: 1000 },
+    }),
   ]);
   return performance.now() - start;
 }
