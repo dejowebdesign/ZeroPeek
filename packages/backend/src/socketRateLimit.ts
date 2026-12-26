@@ -46,9 +46,14 @@ export interface RateLimitRule {
  *
  *  - `join` – 10 per 10 s. A player joins once; a reload, a couple of mistyped
  *    PINs and a quick retry all fit, while a hammering loop is cut off.
- *  - `joinByAddress` – 60 per 10 s. A looser backstop per client address, so
+ *  - `joinByAddress` – 100 per 10 s. A looser backstop per client address, so
  *    cycling reconnects to get fresh socket ids does not reset the per-connection
- *    bucket. It is deliberately generous: several players can share one NAT.
+ *    bucket. It is deliberately generous: several players can share one NAT. The
+ *    number is sized to the documented production scenario — a single classroom
+ *    behind one NAT seating the full 50-participant roster inside one window,
+ *    with room for mistyped PINs and quick retries. A 60 allowance left only ten
+ *    percent of headroom above the maximum planned roster, which would lock out
+ *    legitimate students for a whole window on an ordinary lesson day.
  *  - `answer` – 20 per 10 s. One answer per question is expected; the allowance
  *    covers a burst of rapid correct answers across short questions (and a few
  *    rejected duplicates) without letting a script spray answers.
@@ -61,7 +66,7 @@ export interface RateLimitRule {
  */
 export const SOCKET_RATE_RULES = {
   join: { max: 10, windowMs: 10_000 },
-  joinByAddress: { max: 60, windowMs: 10_000 },
+  joinByAddress: { max: 100, windowMs: 10_000 },
   answer: { max: 20, windowMs: 10_000 },
   rejoin: { max: 15, windowMs: 10_000 },
   rejoinBySocket: { max: 20, windowMs: 10_000 },

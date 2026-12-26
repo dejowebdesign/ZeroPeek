@@ -672,8 +672,9 @@ export class GameEngine extends EventEmitter<EngineEvents> {
       select: { playerId: true, points: true },
     });
     const byPlayer = new Map<string, number>();
-    for (const row of rows)
+    for (const row of rows) {
       byPlayer.set(row.playerId, (byPlayer.get(row.playerId) ?? 0) + row.points);
+    }
     return [...game.players.values()].map((player) => {
       const delta = byPlayer.get(player.id) ?? 0;
       return {
@@ -1507,6 +1508,11 @@ export class GameEngine extends EventEmitter<EngineEvents> {
     // For a skip the rows were just zeroed by `refundQuestion`, so the delta is
     // the refund; for a regular reveal it is the points each answer earned.
     const points = await this.pointsDeltas(game, question.id);
+    // Invariant, verified 2026-12-26: an answer's points are written exactly once,
+    // inside the `acceptAnswer` transaction, together with the player totals. The
+    // reveal only READS them to build the board and never adds them again — a
+    // second write here would double every score after a reload or a restart.
+    // Guarded by the regression test "counts every answer exactly once".
 
     this.emit('reveal', {
       gameId,
