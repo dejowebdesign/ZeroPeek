@@ -635,10 +635,11 @@ describe('the finale is never hidden (Phase 6.13)', () => {
 });
 
 describe('every surface shares the same stylesheets', () => {
-  it('finds the eight entry points', () => {
+  it('finds the nine entry points', () => {
     expect(entries).toEqual([
       'admin.html',
       'auth.html',
+      'backgrounds.html',
       'editor.html',
       'host.html',
       'index.html',

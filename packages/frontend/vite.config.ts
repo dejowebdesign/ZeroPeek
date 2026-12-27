@@ -22,6 +22,7 @@ export default defineConfig({
         profile: resolve(__dirname, 'src/profile.html'),
         inventory: resolve(__dirname, 'src/inventory.html'),
         settings: resolve(__dirname, 'src/settings.html'),
+        backgrounds: resolve(__dirname, 'src/backgrounds.html'),
       },
     },
   },
