@@ -26,7 +26,7 @@ import {
   type QuestionType,
 } from '@zeropeek/shared';
 
-import { del, get, post, put, setCsrfToken, ApiError } from '../api.js';
+import { get, post, put, setCsrfToken, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
 import { apply, currentLanguage, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
@@ -114,22 +114,6 @@ interface GameRow {
   quiz: { id: string | null; title: string } | null;
   questionCount: number | null;
   _count: { players: number };
-}
-
-interface FinishedGamesPage {
-  games: GameRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
-const FINISHED_GAMES_PAGE_SIZE = 10;
-let finishedGamesPage = 1;
-
-interface GameReport {
-  quiz: { id: string; title: string };
-  players: Array<{ rank: number; nickname: string; score: number; answered: number }>;
-  questions: Array<{ text: string; answered: number; correct: number }>;
 }
 
 const appElement = document.getElementById('app');
@@ -1025,12 +1009,9 @@ async function showHome(): Promise<void> {
   musicNode = null;
   show.sync(null);
   try {
-    const [{ quizzes }, { games }, finishedPage] = await Promise.all([
+    const [{ quizzes }, { games }] = await Promise.all([
       get<{ quizzes: QuizSummary[] }>('/api/quizzes'),
       get<{ games: GameRow[] }>('/api/reports/games'),
-      get<FinishedGamesPage>(
-        `/api/reports/games/finished?page=${finishedGamesPage}&pageSize=${FINISHED_GAMES_PAGE_SIZE}`,
-      ),
     ]);
 
     const start = async (quizId: string): Promise<void> => {
@@ -1064,14 +1045,6 @@ async function showHome(): Promise<void> {
     if (pending) forgetGame();
 
     const open = games.filter((game) => game.phase !== 'end');
-    const finished = finishedPage.games;
-    const totalFinishedPages = Math.ceil(finishedPage.total / finishedPage.pageSize);
-    const lastAvailablePage = Math.max(1, totalFinishedPages);
-    if (finishedGamesPage > lastAvailablePage) {
-      finishedGamesPage = lastAvailablePage;
-      await showHome();
-      return;
-    }
 
     // The dashboard keeps the host's quiz choice across repaints and reloads of
     // this screen. It falls back to the newest quiz, so the start button is
@@ -1155,95 +1128,6 @@ async function showHome(): Promise<void> {
               onResume: (gameId) => void resumeGame(gameId),
             },
           ),
-          // Finished games stay reachable from the dashboard; the reports are the
-          // only place a host can read a past round, so they are not dropped.
-          ...(finished.length
-            ? [
-                el(
-                  'section',
-                  { class: 'wrap' },
-                  el('h2', { class: 'section-title' }, t('host.finishedGames')),
-                  el(
-                    'ul',
-                    { class: 'report-list' },
-                    ...finished.map((game) =>
-                      el(
-                        'li',
-                        { class: 'report-list__item card' },
-                        el('h3', null, game.quiz?.title ?? t('host.deletedQuiz')),
-                        el(
-                          'p',
-                          { class: 'muted' },
-                          `${t('host.playersCount', { count: game._count.players })} · ${new Date(game.createdAt).toLocaleString()}`,
-                        ),
-                        el(
-                          'div',
-                          { class: 'quiz-list__actions' },
-                          button(t('host.viewReport'), { onClick: () => void showReport(game.id) }),
-                          button(t('host.rankingCsv'), {
-                            onClick: () => {
-                              location.href = `/api/reports/games/${game.id}/ranking.csv`;
-                            },
-                          }),
-                          button('Delete', {
-                            variant: 'danger',
-                            onClick: () => {
-                              confirmDialog({
-                                title: t('host.deleteGameQuestion'),
-                                body: t('host.deleteGameBody', {
-                                  quiz: game.quiz?.title ?? t('host.deletedQuiz'),
-                                }),
-                                confirmLabel: t('host.deleteGame'),
-                                onConfirm: () => {
-                                  void (async () => {
-                                    try {
-                                      await del<{ ok: true }>(`/api/reports/games/${game.id}`);
-                                      const remainingPages = Math.ceil(
-                                        (finishedPage.total - 1) / FINISHED_GAMES_PAGE_SIZE,
-                                      );
-                                      finishedGamesPage = Math.min(
-                                        finishedGamesPage,
-                                        Math.max(1, remainingPages),
-                                      );
-                                      toast(t('host.gameDeleted'), 'success');
-                                      await showHome();
-                                    } catch (error) {
-                                      toast(errorText(error), 'error');
-                                    }
-                                  })();
-                                },
-                              });
-                            },
-                          }),
-                        ),
-                      ),
-                    ),
-                  ),
-                  totalFinishedPages > 1
-                    ? el(
-                        'nav',
-                        { class: 'report-pagination', 'aria-label': t('host.finishedGamesPages') },
-                        ...Array.from({ length: totalFinishedPages }, (_, index) => {
-                          const page = index + 1;
-                          const pageButton = button(String(page), {
-                            small: true,
-                            variant: page === finishedGamesPage ? 'primary' : 'secondary',
-                            ariaLabel: `Page ${page}`,
-                            onClick: () => {
-                              if (page === finishedGamesPage) return;
-                              finishedGamesPage = page;
-                              void showHome();
-                            },
-                          });
-                          if (page === finishedGamesPage)
-                            pageButton.setAttribute('aria-current', 'page');
-                          return pageButton;
-                        }),
-                      )
-                    : null,
-                ),
-              ]
-            : []),
         ],
       }),
     );
@@ -1886,75 +1770,6 @@ function showPodium(players: PublicPlayer[]): void {
   );
   decorateHostShow();
   setConnection(connection);
-}
-
-/** A full report for one finished game. */
-async function showReport(id: string): Promise<void> {
-  try {
-    const report = await get<{
-      quiz: { id: string; title: string; questionCount: number };
-      players: Array<{ nickname: string; score: number; rank: number }>;
-      questions: Array<{ text: string; answered: number; correct: number }>;
-    }>(`/api/reports/games/${id}`);
-    render(
-      app,
-      appShell({
-        role: 'host',
-        active: 'reports',
-        badge: 'Host',
-        isAdmin: me?.role === 'ADMIN',
-        title: report.quiz.title,
-        actions: [button(t('host.back'), { onClick: () => void showHome() })],
-        children: [
-          el('h2', { class: 'section-title' }, t('host.players')),
-          el(
-            'ol',
-            { class: 'leaderboard' },
-            ...report.players.map((player) =>
-              el(
-                'li',
-                { class: 'leaderboard__row' },
-                el('span', { class: 'leaderboard__rank' }, String(player.rank)),
-                el('span', { class: 'leaderboard__name' }, player.nickname),
-                el('span', { class: 'leaderboard__score' }, String(player.score)),
-              ),
-            ),
-          ),
-          el('h2', { class: 'section-title' }, t('host.questions')),
-          el(
-            'table',
-            { class: 'report-table' },
-            el(
-              'thead',
-              null,
-              el(
-                'tr',
-                null,
-                el('th', null, 'Question'),
-                el('th', null, t('host.answered')),
-                el('th', null, 'Correct'),
-              ),
-            ),
-            el(
-              'tbody',
-              null,
-              ...report.questions.map((question) =>
-                el(
-                  'tr',
-                  null,
-                  el('td', { 'data-label': 'Question' }, question.text),
-                  el('td', { 'data-label': t('host.answered') }, String(question.answered)),
-                  el('td', { 'data-label': 'Correct' }, String(question.correct)),
-                ),
-              ),
-            ),
-          ),
-        ],
-      }),
-    );
-  } catch (error) {
-    toast(errorText(error), 'error');
-  }
 }
 
 // Boot: check for an existing session, then either go home or show the login.

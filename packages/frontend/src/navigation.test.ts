@@ -61,6 +61,21 @@ describe('navigation set by role', () => {
     expect(isAvailable(entry as NavItem)).toBe(false);
   });
 
+  it('links the reports entry for every host', () => {
+    for (const items of [navItems('host'), navItems('host', { isAdmin: true })]) {
+      const entry = items.find((item) => item.id === 'reports');
+      expect(entry?.href).toBe('./reports.html');
+      expect(isAvailable(entry as NavItem)).toBe(true);
+    }
+  });
+
+  it('keeps the not-yet-built entries placeholders', () => {
+    for (const id of ['lobby', 'avatars']) {
+      const entry = navItems('host').find((item) => item.id === id);
+      expect(isAvailable(entry as NavItem)).toBe(false);
+    }
+  });
+
   it('never gives a player the admin entry, even with isAdmin set', () => {
     const items = navItems('player', { isAdmin: true });
     expect(items.some((item) => item.id === 'admin')).toBe(false);
