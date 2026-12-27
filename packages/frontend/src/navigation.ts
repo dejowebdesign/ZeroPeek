@@ -69,11 +69,11 @@ export const PLAYER_NAV: readonly NavItem[] = [
  * The host navigation (Phase 6.14, Option B).
  *
  * The entries follow the agreed host wireframe. Only destinations that exist are
- * linked: the dashboard itself and the quiz editor; the admin page is appended
- * separately for an administrator. The rest stay "soon" placeholders — the same
- * contract the player navigation uses — so the planned structure is visible
- * without pretending a page exists. There is deliberately no separate "prepare"
- * entry: the dashboard *is* the preparation surface.
+ * linked: the dashboard, the quiz editor and the reports page; the admin page is
+ * appended separately for an administrator. The rest stay "soon" placeholders —
+ * the same contract the player navigation uses — so the planned structure is
+ * visible without pretending a page exists. There is deliberately no separate
+ * "prepare" entry: the dashboard *is* the preparation surface.
  */
 export const HOST_NAV: readonly NavItem[] = [
   { id: 'overview', labelKey: 'nav.overview', href: './host.html', icon: '⌂' },
@@ -81,7 +81,7 @@ export const HOST_NAV: readonly NavItem[] = [
   { id: 'backgrounds', labelKey: 'nav.backgrounds', icon: '▤' },
   { id: 'lobby', labelKey: 'nav.playersLobby', icon: '☰' },
   { id: 'avatars', labelKey: 'nav.avatars', icon: '▦' },
-  { id: 'reports', labelKey: 'nav.reports', icon: '▥' },
+  { id: 'reports', labelKey: 'nav.reports', href: './reports.html', icon: '▥' },
 ];
 
 /** The administrator entry, appended only for an admin. */
