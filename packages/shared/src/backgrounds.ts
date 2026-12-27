@@ -90,14 +90,74 @@ export function isBackgroundId(id: unknown): id is string {
 }
 
 /**
+ * The image a slot currently holds, as published by the server (Phase 6.17).
+ *
+ * `version` is part of the published path, so a swapped image always arrives
+ * under a URL no browser, beamer or CDN has cached. It is exposed separately so
+ * a client can tell whether the manifest actually changed.
+ */
+export interface BackgroundImageRef {
+  /** Public path to load, already carrying the cache token. */
+  path: string;
+  /** Increases on every accepted replacement or reset. */
+  version: number;
+}
+
+/** id → current image. A `Map` or a plain object — both are accepted. */
+export type BackgroundOverrides =
+  ReadonlyMap<string, BackgroundImageRef> | Readonly<Record<string, BackgroundImageRef>>;
+
+/** Read one override from either container shape. */
+function lookupOverride(
+  overrides: BackgroundOverrides | null | undefined,
+  id: string,
+): BackgroundImageRef | undefined {
+  if (!overrides) return undefined;
+  if (overrides instanceof Map) return overrides.get(id);
+  return Object.prototype.hasOwnProperty.call(overrides, id)
+    ? (overrides as Record<string, BackgroundImageRef>)[id]
+    : undefined;
+}
+
+/**
+ * Build the override map from the manifest the backend publishes.
+ *
+ * Ids that are not in the catalogue are dropped: an override can only ever point
+ * an existing slot at a different image, never introduce a new background.
+ */
+export function toBackgroundOverrides(
+  entries: readonly { id: string; path: string; version: number }[],
+): ReadonlyMap<string, BackgroundImageRef> {
+  const overrides = new Map<string, BackgroundImageRef>();
+  for (const entry of entries) {
+    if (!isBackgroundId(entry.id)) continue;
+    overrides.set(entry.id, { path: entry.path, version: entry.version });
+  }
+  return overrides;
+}
+
+/**
  * The public path of a background.
  *
  * Falls back to the first catalogue entry for an unknown or missing id, so a
  * stale value (an old game, a hand-edited payload) can never produce a broken
  * image reference. Returns `null` only if the catalogue itself is empty.
+ *
+ * `overrides` (Phase 6.17) is the server's current image per slot: when an admin
+ * has replaced a background, the server publishes a different, cache-versioned
+ * path for that id and this helper returns it instead of the shipped file. The
+ * id stays the one every game already stores, so manual selection, the random
+ * pick and the carousel keep working unchanged — only the picture behind an id
+ * can differ. Without overrides every call resolves exactly as before, which is
+ * why no existing caller had to change.
  */
-export function backgroundPath(id: string | null | undefined): string | null {
-  return (findBackground(id) ?? BACKGROUND_CATALOGUE[0])?.path ?? null;
+export function backgroundPath(
+  id: string | null | undefined,
+  overrides?: BackgroundOverrides | null,
+): string | null {
+  const entry = findBackground(id) ?? BACKGROUND_CATALOGUE[0];
+  if (!entry) return null;
+  return lookupOverride(overrides, entry.id)?.path ?? entry.path;
 }
 
 /** The display name of a background, with the same fallback as `backgroundPath`. */

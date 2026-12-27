@@ -16,6 +16,7 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { BACKGROUND_CATALOGUE } from '@zeropeek/shared';
 
 /** The connection string the tests use. */
 export const testDatabaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -54,4 +55,30 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.playerAchievement.deleteMany();
   await prisma.playerProfile.deleteMany();
   await prisma.user.deleteMany();
+  // The ten catalogue slots are static data the migration seeds; restore them
+  // so a suite that uploaded a background cannot change what the next one sees.
+  await resetBackgrounds(prisma);
+}
+
+/**
+ * Restore the background slots to their shipped state (Phase 6.17).
+ *
+ * The ten rows are catalogue data, not test data — a running round relies on
+ * them — so they are restored, not truncated. They mirror the rows the
+ * migration seeds, which is also why a slot a test replaced does not leak
+ * into the next one.
+ */
+export async function resetBackgrounds(prisma: PrismaClient): Promise<void> {
+  await prisma.background.deleteMany();
+  await prisma.background.createMany({
+    data: BACKGROUND_CATALOGUE.map((entry, order) => ({
+      id: entry.id,
+      filename: entry.file,
+      replaced: false,
+      mimeType: 'image/webp',
+      sizeBytes: 0,
+      version: 1,
+      order,
+    })),
+  });
 }

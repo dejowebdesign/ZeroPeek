@@ -404,6 +404,40 @@ model PlayerAnswer {
   @@map("player_answers")
 }
 
+/// One fixed background slot (Phase 6.17).
+///
+/// The row *is* the slot. `id` is the catalogue id from
+/// `packages/shared/src/backgrounds.ts` — the same value every stored game
+/// already keeps in `games.background_id` — so swapping an image can never
+/// invalidate an existing round. The migration seeds exactly the ten supplied
+/// slots and no route ever inserts or deletes a row, so the number of available
+/// backgrounds is constant by construction.
+///
+/// `replaced` separates the two kinds of image a slot can hold: the shipped
+/// file, which the frontend still serves statically from `/backgrounds/<file>`,
+/// and an admin upload, which the backend serves from its own asset store.
+/// `version` is the cache token — it increases on every accepted swap, so a
+/// browser or beamer that still holds the previous bytes is forced to fetch the
+/// new image instead of reusing what it has.
+model Background {
+  id        String   @id
+  /// Current file name inside the backend's background asset store.
+  filename  String   @unique
+  /// True once an admin has replaced the shipped image for this slot.
+  replaced  Boolean  @default(false)
+  mimeType  String   @default("image/webp") @map("mime_type")
+  sizeBytes Int      @default(0) @map("size_bytes")
+  /// Bumped on every accepted swap; the cache-busting token for the image URL.
+  version   Int      @default(1)
+  /// Display order, mirroring the catalogue order.
+  order     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([order])
+  @@map("backgrounds")
+}
+
 /// Append-only log of game transitions, used by the report and for auditing.
 model GameEvent {
   id        String   @id @default(uuid())

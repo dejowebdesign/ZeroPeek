@@ -51,14 +51,25 @@ interface RequestOptions {
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = {};
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+  // A `FormData` body is multipart: the browser must compute the boundary, so
+  // no `Content-Type` is set for it and no JSON encoding happens (Phase 6.17).
+  let requestBody: BodyInit | undefined;
+  if (options.body !== undefined) {
+    if (options.body instanceof FormData) {
+      requestBody = options.body;
+    } else {
+      headers['Content-Type'] = 'application/json';
+      requestBody = JSON.stringify(options.body);
+    }
+  }
   if (UNSAFE.has(method) && csrfToken) headers['X-CSRF-Token'] = csrfToken;
 
   const response = await fetch(path, {
     method,
     headers,
     credentials: 'include',
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    ...(requestBody === undefined ? {} : { body: requestBody }),
   });
 
   if (options.raw) {
@@ -104,6 +115,12 @@ export const post = <T>(path: string, body?: unknown): Promise<T> =>
 export const put = <T>(path: string, body?: unknown): Promise<T> =>
   api<T>(path, { method: 'PUT', body });
 export const del = <T>(path: string): Promise<T> => api<T>(path, { method: 'DELETE' });
+/**
+ * `PUT` with a `FormData` body: multipart with the browser's own boundary
+ * (Phase 6.17). The CSRF token is sent like for every unsafe method.
+ */
+export const putForm = <T>(path: string, form: FormData): Promise<T> =>
+  api<T>(path, { method: 'PUT', body: form });
 
 /** Download a text response (CSV export) as a file. */
 export async function download(path: string, filename: string): Promise<void> {

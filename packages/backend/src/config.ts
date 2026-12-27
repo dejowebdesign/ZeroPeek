@@ -17,6 +17,8 @@
  * automatically.
  */
 
+import { resolve } from 'node:path';
+
 export type NodeEnv = 'development' | 'test' | 'production';
 
 /** Where the effective `DATABASE_URL` came from. */
@@ -33,6 +35,19 @@ export class ConfigError extends Error {
     this.variables = variables;
   }
 }
+
+/**
+ * Background asset defaults (Phase 6.17). The directory is relative on purpose:
+ * it resolves under the process working directory, which is the mount point of
+ * the `background-assets` volume in the backend image.
+ */
+export const DEFAULT_BACKGROUND_ASSET_DIR = 'data/backgrounds';
+/** 8 MiB: larger than every supplied background by a wide margin. */
+export const BACKGROUND_DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
+/** Below this no usable full-screen image fits, so the value is surely a typo. */
+export const BACKGROUND_MIN_MAX_BYTES = 64 * 1024;
+/** Hard ceiling: an upload this big is a mistake or an attack, not a background. */
+export const BACKGROUND_MAX_MAX_BYTES = 32 * 1024 * 1024;
 
 export interface AppConfig {
   nodeEnv: NodeEnv;
@@ -105,6 +120,22 @@ export interface AppConfig {
    * limits on and prove they reject a flood.
    */
   socketRateLimits: boolean;
+  /**
+   * Directory the admin-uploaded background images are stored in (Phase 6.17).
+   *
+   * It is deliberately **not** inside a web root: the images are only reachable
+   * through `GET /api/backgrounds/:id/image`, never as a static file (ADR 0006).
+   * It is also the path a Docker volume must cover, because the backend image
+   * itself is rebuilt on every update and anything written into it is gone.
+   * `BACKGROUND_ASSET_DIR`, default `<cwd>/data/backgrounds`.
+   */
+  backgroundAssetDir: string;
+  /**
+   * Largest accepted background upload, in bytes (`BACKGROUND_MAX_BYTES`,
+   * default 8 MiB). Enforced twice: on the request body and on the buffered
+   * file, so an oversized body never reaches disk.
+   */
+  backgroundMaxBytes: number;
 }
 
 /** Whether outgoing mail is configured (an SMTP URL and a sender are both set). */
@@ -144,6 +175,29 @@ function readSessionTtlMs(value: string | undefined): number {
 
 function isNonEmpty(value: string | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * `BACKGROUND_ASSET_DIR` as an absolute path (Phase 6.17).
+ *
+ * Relative values resolve against the working directory, which is `/app` in the
+ * backend image — the mount point of the `background-assets` volume.
+ */
+function readBackgroundAssetDir(value: string | undefined): string {
+  return resolve(isNonEmpty(value) ? value.trim() : DEFAULT_BACKGROUND_ASSET_DIR);
+}
+
+/**
+ * `BACKGROUND_MAX_BYTES`, clamped instead of trusted.
+ *
+ * A nonsensical value (zero, negative, `NaN`, 5 GB) falls back to the default or
+ * to the nearest bound, so a typo can never remove the size limit that the
+ * security model depends on. The lower bound keeps it above a usable image.
+ */
+function readBackgroundMaxBytes(value: string | undefined): number {
+  const parsed = Number(value ?? '');
+  if (!Number.isFinite(parsed) || parsed <= 0) return BACKGROUND_DEFAULT_MAX_BYTES;
+  return Math.min(Math.max(Math.trunc(parsed), BACKGROUND_MIN_MAX_BYTES), BACKGROUND_MAX_MAX_BYTES);
 }
 
 /**
@@ -440,5 +494,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.SOCKET_RATE_LIMITS === undefined
         ? nodeEnv !== 'test'
         : readAuthRateLimits(env.SOCKET_RATE_LIMITS),
+    // Background image management (Phase 6.17).
+    backgroundAssetDir: readBackgroundAssetDir(env.BACKGROUND_ASSET_DIR),
+    backgroundMaxBytes: readBackgroundMaxBytes(env.BACKGROUND_MAX_BYTES),
   };
 }

@@ -22,6 +22,7 @@ import { levelProgress } from '@zeropeek/shared';
 import { get } from '../api.js';
 import { playerAvatar } from '../avatar.js';
 import { applyRoundBackground, clearRoundBackground } from '../background.js';
+import { refreshBackgroundManifest } from '../backgroundAssets.js';
 import { el, render } from '../dom.js';
 import { apply, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
@@ -847,8 +848,14 @@ const app: HTMLElement = appElement;
   socket.on('game:lead', (lead) => showLead(lead));
   socket.on('game:question', (question) => showQuestion(question));
   // The host changed the round's background (Phase 6.10). The payload is the
-  // catalogue id the server owns, so every player shows the same image.
-  socket.on('game:background', (payload) => applyRoundBackground(payload.background));
+  // catalogue id the server owns, so every player shows the same image. The id is
+  // painted at once with what is known; the manifest is then re-read and the id
+  // painted again, because an admin may have replaced the file behind it in the
+  // meantime and the new file lives under a new URL (Phase 6.17).
+  socket.on('game:background', (payload) => {
+    applyRoundBackground(payload.background);
+    void refreshBackgroundManifest().then(() => applyRoundBackground(payload.background));
+  });
   socket.on('game:reveal', (payload) => showResult(payload.questionId, payload.result));
   socket.on('game:board', (payload) => showBoard(payload.players));
   socket.on('game:ended', (payload) => showEnd(payload));
@@ -950,6 +957,11 @@ const app: HTMLElement = appElement;
   // best-effort: any failure (offline, a stale cookie, a 401) simply means
   // "guest", so the join is never blocked by it. Only the **player** context is
   // read, so a host signed in on the same browser stays a guest on this surface.
+  // The background manifest (Phase 6.17) is started alongside the account lookup,
+  // so it is already in force when a stored session is restored below. It never
+  // rejects: without it every id still resolves to its shipped static file.
+  const manifestReady = refreshBackgroundManifest();
+
   void (async () => {
     try {
       const me = await get<{
@@ -973,6 +985,7 @@ const app: HTMLElement = appElement;
         myProgress = null;
       }
     }
+    await manifestReady;
     if (loadSession()) rejoinStored();
     else showJoin();
   })();

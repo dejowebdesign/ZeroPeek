@@ -5430,3 +5430,67 @@ body::before {
     opacity: 0.35;
   }
 }
+
+/* ===========================================================================
+   Phase 6.17 – admin background management.
+
+   Additive: nothing above changes. The backgrounds card reuses the shared card
+   and button primitives; these rules only lay out one row per catalogue slot
+   (thumbnail, state, actions) and let the rows stack on a phone.
+   =========================================================================== */
+
+.admin__backgrounds {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin__background-row {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.admin__background-thumb {
+  width: 72px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.admin__background-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin__background-name {
+  font-weight: 600;
+}
+
+.admin__background-state {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+@media (max-width: 767px) {
+  .admin__background-row {
+    grid-template-columns: 56px 1fr;
+  }
+
+  .admin__background-row .admin__background-actions {
+    grid-column: 2;
+  }
+
+  .admin__background-actions {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+}
