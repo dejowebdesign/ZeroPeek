@@ -287,6 +287,21 @@ const de = {
   'admin.usernameHint': 'Mindestens {min} Zeichen. Wird in Kleinbuchstaben gespeichert.',
   'admin.passwordHint': 'Mindestens {min} Zeichen.',
 
+  // -- Backgrounds (Phase 6.17) --------------------------------------------
+  'admin.backgrounds': 'Hintergründe',
+  'admin.backgroundsHint':
+    'Feste Auswahl; ein Upload ersetzt nur das Bild hinter einem Eintrag. Eintrag und Reihenfolge bleiben unverändert.',
+  'admin.backgroundsLoadFailed': 'Die Hintergründe konnten nicht geladen werden. {error}',
+  'admin.backgroundsShipped': 'Mitgeliefert',
+  'admin.backgroundsReplaced': 'Eigener Upload (Stand {version})',
+  'admin.backgroundsUpload': 'Ersetzen',
+  'admin.backgroundsReset': 'Zurücksetzen',
+  'admin.backgroundsResetQuestion':
+    '„{name}" auf das mitgelieferte Bild zurücksetzen? Der aktuelle Upload wird gelöscht.',
+  'admin.backgroundsUploadDone': '„{name}" wurde ersetzt.',
+  'admin.backgroundsResetDone': '„{name}" wurde zurückgesetzt.',
+  'admin.backgroundsUploadFailed': 'Der Upload ist fehlgeschlagen. {error}',
+
   // -- Editor -------------------------------------------------------------
   'editor.title': 'Editor',
   'editor.yourQuizzes': 'Deine Quizze',
@@ -722,6 +737,21 @@ const en: Record<MessageKey, string> = {
     '{user} will no longer be able to sign in. Existing sessions are ended immediately. This can be reversed at any time.',
   'admin.usernameHint': 'At least {min} characters. Stored lower-cased.',
   'admin.passwordHint': 'At least {min} characters.',
+
+  // -- Backgrounds (Phase 6.17) --------------------------------------------
+  'admin.backgrounds': 'Backgrounds',
+  'admin.backgroundsHint':
+    'Fixed set; an upload only replaces the image behind one entry. The entry itself and the order never change.',
+  'admin.backgroundsLoadFailed': 'The backgrounds could not be loaded. {error}',
+  'admin.backgroundsShipped': 'Shipped',
+  'admin.backgroundsReplaced': 'Custom upload (v{version})',
+  'admin.backgroundsUpload': 'Replace',
+  'admin.backgroundsReset': 'Reset',
+  'admin.backgroundsResetQuestion':
+    'Reset "{name}" to the shipped image? The current upload will be deleted.',
+  'admin.backgroundsUploadDone': '"{name}" was replaced.',
+  'admin.backgroundsResetDone': '"{name}" was reset.',
+  'admin.backgroundsUploadFailed': 'The upload failed. {error}',
 
   // -- Editor -------------------------------------------------------------
   'editor.title': 'Editor',

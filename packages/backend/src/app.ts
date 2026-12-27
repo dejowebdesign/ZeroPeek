@@ -10,6 +10,7 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 
@@ -19,6 +20,7 @@ import { AppError } from './errors.js';
 import { createMailer } from './services/mailer.js';
 import { registerAdminRoutes } from './routes/adminRoutes.js';
 import { registerAuthRoutes } from './routes/authRoutes.js';
+import { registerBackgroundRoutes } from './routes/backgroundRoutes.js';
 import { registerPlayerAuthRoutes } from './routes/playerAuthRoutes.js';
 import { registerProfileRoutes } from './routes/profileRoutes.js';
 import { registerProgressRoutes } from './routes/progressRoutes.js';
@@ -74,6 +76,22 @@ export async function buildApp({ config }: BuildAppOptions): Promise<FastifyInst
   // Browser requests come from the frontend origin; the proxy makes them
   // same-origin in production, so credentials are allowed for that one origin.
   await app.register(cors, { origin: config.corsOrigin, credentials: true });
+
+  // Background uploads (Phase 6.17). Fastify does **not** parse
+  // `multipart/form-data` by itself: without this plugin a multipart request has
+  // no body at all. It is registered for the whole app but only
+  // `PUT /api/admin/backgrounds/:id/image` reads a multipart body, and the
+  // limits there are the ones the security model asks for — one file, at most
+  // one small text field, and `BACKGROUND_MAX_BYTES` per file. A part that
+  // exceeds it is truncated and rejected, never written.
+  await app.register(multipart, {
+    limits: {
+      fileSize: config.backgroundMaxBytes,
+      files: 1,
+      fields: 1,
+      fieldSize: 1024,
+    },
+  });
 
   // A global ceiling; the socket layer adds stricter limits on hot paths.
   await app.register(rateLimit, {
@@ -142,6 +160,7 @@ export async function buildApp({ config }: BuildAppOptions): Promise<FastifyInst
   registerProfileRoutes(app, config);
   registerProgressRoutes(app, config);
   registerClaimRoutes(app, config);
+  registerBackgroundRoutes(app, config);
 
   return app;
 }

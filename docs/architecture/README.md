@@ -12,6 +12,7 @@ the context, the decision, the alternatives considered, and the consequences.
 | [0005](0005-shared-domain-package.md)     | Shared domain package as single source of truth   | Accepted |
 | [0006](0006-security-model.md)            | Security model: sessions, CSRF, headers           | Accepted |
 | [0007](0007-deployment-docker-compose.md) | Deployment: Docker Compose + Caddy                | Accepted |
+| [0008](0008-background-asset-upload.md)   | Background images: fixed catalogue, admin uploads | Accepted |
 
 ## Open questions (awaiting product decision)
 

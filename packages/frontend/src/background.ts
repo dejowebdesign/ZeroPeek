@@ -20,6 +20,8 @@
 
 import { backgroundName, backgroundPath } from '@zeropeek/shared';
 
+import { getBackgroundOverrides } from './backgroundAssets.js';
+
 /** The attribute the CSS hooks onto. */
 const LAYER_ATTRIBUTE = 'data-round-background';
 
@@ -42,10 +44,16 @@ function ensureLayer(): HTMLElement {
  * An unknown or missing id resolves to the catalogue default (the shared helper
  * guarantees that), so a stale value shows the default image instead of nothing.
  * Returns the name that was applied, which is useful for a host preview label.
+ *
+ * The path comes from `backgroundPath(id, overrides)`: the id is always the
+ * server's, the file is whatever the server currently publishes for it (Phase
+ * 6.17). Because a replaced image is published under a new `?v=` URL, rewriting
+ * this property is enough to make an already-open page load the new bytes — the
+ * old one cannot be served from its cache under the new name.
  */
 export function applyRoundBackground(id: string | null | undefined): string {
   const layer = ensureLayer();
-  const path = backgroundPath(id);
+  const path = backgroundPath(id, getBackgroundOverrides());
   if (path) layer.style.setProperty('--round-background', `url("${path}")`);
   layer.setAttribute('data-round-background-id', id ?? '');
   return backgroundName(id);

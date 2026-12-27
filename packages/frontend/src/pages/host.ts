@@ -35,6 +35,7 @@ import { connectHost, request, type HostSocket } from '../socket.js';
 import { ClockSync } from '../clockSync.js';
 import { playerAvatar } from '../avatar.js';
 import { applyRoundBackground, clearRoundBackground } from '../background.js';
+import { refreshBackgroundManifest } from '../backgroundAssets.js';
 import { renderJoinQr } from '../joinQr.js';
 import {
   leaderboardRow,
@@ -868,6 +869,11 @@ function setBackground(background: string, choice: string): void {
   backgroundChoice = choice;
   applyRoundBackground(background);
   paintCarousel();
+  // Phase 6.17: the file behind this id may have been replaced while this page
+  // was open. Re-read the manifest and paint the same id again — the id, the
+  // carousel position and the round itself stay untouched, only the URL the layer
+  // points at can change, and a new URL is what defeats the image cache.
+  void refreshBackgroundManifest().then(() => applyRoundBackground(background));
 }
 
 /** Ask the server to flip the AUTO mode; the `host:auto` broadcast repaints. */
@@ -1958,6 +1964,10 @@ async function showReport(id: string): Promise<void> {
 startStarfield('host');
 
 void (async () => {
+  // The background manifest (Phase 6.17) is fetched before anything is restored,
+  // so a resumed round paints the image the server publishes today rather than
+  // the one baked into this container's files.
+  const manifestReady = refreshBackgroundManifest();
   try {
     const result = await get<MeResponse>('/api/auth/me');
     if (result.user) {
@@ -1967,6 +1977,7 @@ void (async () => {
       // the host session and applies here only: the beamer text of a running game
       // and every player screen keep their own language.
       apply(result.user.language);
+      await manifestReady;
       await showHome();
       return;
     }

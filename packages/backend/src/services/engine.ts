@@ -1083,6 +1083,33 @@ export class GameEngine extends EventEmitter<EngineEvents> {
   }
 
   /**
+   * Re-announce the current background of every loaded round that shows `slotId`
+   * (Phase 6.17), and report how many rounds were reached.
+   *
+   * Nothing about the round changes: the stored id, the carousel position and the
+   * event payload stay exactly as they are — only the announcement is repeated.
+   * It exists because an admin replaced the *image behind* an id that several
+   * already-open screens are showing. Those screens re-resolve the id through the
+   * background manifest, which now carries a new version, so they load the new
+   * file instead of keeping the one in their cache. A quiz, its questions and its
+   * state are untouched, and a round that does not show this slot is not contacted
+   * at all.
+   */
+  async announceBackgroundForSlot(slotId: string): Promise<number> {
+    let announced = 0;
+    for (const game of this.games.values()) {
+      if (game.background !== slotId) continue;
+      this.emit('background', {
+        gameId: game.id,
+        background: game.background,
+        choice: game.backgroundChoice,
+      });
+      announced += 1;
+    }
+    return announced;
+  }
+
+  /**
    * Bring the running question's AUTO resolution up to date after AUTO was turned
    * on (Phase 6.9.3). A no-op unless the game is on a live, unpaused, answerable
    * question. If the whole roster has answered, or the clock has already expired,
