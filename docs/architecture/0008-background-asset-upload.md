@@ -79,7 +79,7 @@ unchanged — the override merely substitutes the URL of a replaced slot.
 
 - The `backgrounds` table and the catalogue must stay in lock-step: a catalogue change ships with
   a migration that reseeds the ten rows (tests restore the seed via `resetBackgrounds`).
-- An admin can make an image *unavailable* by replacing it, but never change the selection model;
+- An admin can make an image _unavailable_ by replacing it, but never change the selection model;
   a reset restores the shipped file.
 - The volume is the one piece of user content that outlives the container; backups of
   `background-assets` are part of a data backup, and `db-data` already carries the references.
