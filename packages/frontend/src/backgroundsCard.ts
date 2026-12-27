@@ -1,11 +1,13 @@
 /**
  * The backgrounds management card (Phase 6.17) — the shared heart of the
- * "Hintergründe" surfaces.
+ * "Hintergründe" surface.
  *
- * It is a component, not a page: the admin settings page embeds it, and
- * `backgrounds.html` (the navigation entry) renders it alone. Both show exactly
- * the ten catalogue slots the server stores; an upload or a reset only changes
- * the image *behind* a slot, never the slot itself.
+ * It is a component, not a page: since Phase 6.19 it is rendered by exactly
+ * one surface, `backgrounds.html` (the navigation entry) — the duplicate on the
+ * admin settings page was removed so background management has a single home.
+ * Both before and after, it shows exactly the ten catalogue slots the server
+ * stores; an upload or a reset only changes the image *behind* a slot, never
+ * the slot itself.
  */
 
 import { ApiError, del, get, putForm } from './api.js';

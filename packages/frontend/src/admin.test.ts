@@ -534,3 +534,63 @@ describe('admin page: e-mail confirmation', () => {
     expect(labels).not.toContain('Confirm e-mail');
   });
 });
+
+describe('admin page: no background management (Phase 6.19)', () => {
+  /** The routes every admin boot answers: session plus the account list. */
+  function adminRoutes(): Array<{
+    match: RegExp;
+    method?: string;
+    status?: number;
+    body: unknown;
+  }> {
+    return [
+      { match: /\/api\/auth\/me$/, body: ADMIN_ME },
+      {
+        match: /\/api\/admin\/users$/,
+        body: {
+          users: [
+            {
+              id: 'a1',
+              username: 'root',
+              email: null,
+              role: 'ADMIN',
+              disabled: false,
+              createdAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+        },
+      },
+    ];
+  }
+
+  it('renders no backgrounds card, preview slots or upload controls', async () => {
+    stubFetch(adminRoutes());
+    await bootAdmin();
+
+    expect(APP().querySelector('.admin__backgrounds')).toBeNull();
+    expect(APP().querySelector('.admin__background-row')).toBeNull();
+    const labels = [...document.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(labels).not.toContain('Replace');
+    expect(labels).not.toContain('Reset');
+    // The card heading is gone – no section title "Backgrounds" (the navigation
+    // entry keeps its label and is expected elsewhere in the shell).
+    expect(
+      [...APP().querySelectorAll('h2')].some((heading) => heading.textContent === 'Backgrounds'),
+    ).toBe(false);
+  });
+
+  it('does not even request the background manifest', async () => {
+    const calls = stubFetch(adminRoutes());
+    await bootAdmin();
+
+    expect(calls.some((call) => call.url.includes('/api/admin/backgrounds'))).toBe(false);
+  });
+
+  it('keeps the rest of the administration intact', async () => {
+    stubFetch(adminRoutes());
+    await bootAdmin();
+
+    expect(rowFor('root')).not.toBeNull();
+    expect(APP().textContent).toContain('Accounts');
+  });
+});
