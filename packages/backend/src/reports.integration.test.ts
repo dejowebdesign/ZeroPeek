@@ -277,7 +277,7 @@ describe.skipIf(!available)('reports integration', () => {
       expect(response.headers['content-disposition']).toContain(
         `attachment; filename="zeropeek-game-${game.id}-ranking.csv"`,
       );
-      const lines = response.text().trim().split('\n');
+      const lines = response.body.trim().split('\n');
       expect(lines[0]).toBe('rank,nickname,score,correct_count,total_time_ms');
       expect(lines[1]).toContain('Ada');
       expect(lines[1].startsWith('1,Ada,2000')).toBe(true);
@@ -292,7 +292,7 @@ describe.skipIf(!available)('reports integration', () => {
       });
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toContain('text/csv');
-      expect(response.text()).toContain('Ada');
+      expect(response.body).toContain('Ada');
     });
   });
 
