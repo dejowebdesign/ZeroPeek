@@ -384,7 +384,13 @@ describe.skipIf(!available)('game engine integration', () => {
     // All three players answer the last question at once, so the "everyone
     // answered" branch is reached by concurrent submissions.
     await Promise.allSettled(playerIds.map((id) => engine.submitAnswer(gameId, id, last.id, 1)));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The auto-reveal fires once the answered count reaches the roster. Poll for
+    // it with a bound instead of a fixed 20 ms, which races the last
+    // transaction under a loaded database.
+    const waitStart = Date.now();
+    while (reveals < 1 && Date.now() - waitStart < 3000) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
 
     expect(reveals).toBe(1);
     expect((await engine.get(gameId)).phase).toBe('reveal');
@@ -665,6 +671,44 @@ describe.skipIf(!available)('game engine integration', () => {
       const rebuilt = await engine.hostState(await engine.get(gameId));
       expect(rebuilt.points).toEqual(live.points);
       expect(rebuilt.ranks).toEqual(live.ranks);
+    });
+
+    it('counts every answer exactly once — stored totals match the answer rows', async () => {
+      const { gameId, playerIds } = await freshGame(['Ada', 'Bob', 'Cy']);
+      const [ada, bob] = playerIds;
+      await engine.start(gameId);
+      await engine.skipLead(gameId);
+      const question = engine.publicQuestion(await engine.get(gameId));
+      await engine.submitAnswer(gameId, ada!, question.id, 0); // correct
+      await engine.submitAnswer(gameId, bob!, question.id, 1); // wrong
+
+      // Reveal and board, then both again: a repeated, late or duplicated event
+      // may not write the same points a second time.
+      await engine.reveal(gameId);
+      await engine.board(gameId);
+      await engine.reveal(gameId);
+      await engine.board(gameId);
+
+      const answers = await prisma.playerAnswer.findMany({ where: { gameId } });
+      const seats = await prisma.gamePlayer.findMany({ where: { gameId } });
+      expect(seats).toHaveLength(playerIds.length);
+      for (const seat of seats) {
+        const own = answers.filter((row) => row.playerId === seat.id);
+        expect(seat.score).toBe(own.reduce((sum, row) => sum + row.points, 0));
+        expect(seat.correctCount).toBe(own.filter((row) => row.correctness >= 1).length);
+        expect(seat.totalTimeMs).toBe(own.reduce((sum, row) => sum + row.elapsedMs, 0));
+      }
+
+      // A cold reload reads exactly those stored totals, so a restart can never
+      // add points that were already persisted (the failure mode a batched
+      // "apply the deltas again at reveal" step produces).
+      engine.evict(gameId);
+      const reloaded = await engine.get(gameId);
+      for (const seat of seats) {
+        expect(reloaded.players.get(seat.id)?.score).toBe(seat.score);
+        expect(reloaded.players.get(seat.id)?.correctCount).toBe(seat.correctCount);
+        expect(reloaded.players.get(seat.id)?.totalTimeMs).toBe(seat.totalTimeMs);
+      }
     });
   });
 
