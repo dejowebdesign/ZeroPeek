@@ -101,7 +101,16 @@ export interface NavOptions {
 /** The navigation set for a role. */
 export function navItems(role: ShellRole, options: NavOptions = {}): NavItem[] {
   const items = [...(role === 'player' ? PLAYER_NAV : HOST_NAV)];
-  if (role === 'host' && options.isAdmin) items.push(ADMIN_ITEM);
+  if (role === 'host' && options.isAdmin) {
+    // "Hintergründe" is built (Phase 6.17) and admin-only, like its upload
+    // routes: linked for admins, still the honest placeholder for everyone else.
+    const linked = items.map((item) =>
+      item.id === 'backgrounds' ? { ...item, href: './backgrounds.html' } : item,
+    );
+    items.length = 0;
+    items.push(...linked);
+    items.push(ADMIN_ITEM);
+  }
   return items;
 }
 

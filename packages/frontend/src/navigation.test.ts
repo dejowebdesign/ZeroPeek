@@ -28,6 +28,7 @@ import {
   isAvailable,
   mobileNavItems,
   navItems,
+  type NavItem,
 } from './navigation.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,18 @@ describe('navigation set by role', () => {
     const items = navItems('host', { isAdmin: true });
     expect(items).toHaveLength(HOST_NAV.length + 1);
     expect(items.at(-1)).toEqual(ADMIN_ITEM);
+  });
+
+  it('links the backgrounds entry for an admin host', () => {
+    const items = navItems('host', { isAdmin: true });
+    const entry = items.find((item) => item.id === 'backgrounds');
+    expect(entry?.href).toBe('./backgrounds.html');
+    expect(isAvailable(entry as NavItem)).toBe(true);
+  });
+
+  it('keeps the backgrounds entry a placeholder for a non-admin host', () => {
+    const entry = navItems('host').find((item) => item.id === 'backgrounds');
+    expect(isAvailable(entry as NavItem)).toBe(false);
   });
 
   it('never gives a player the admin entry, even with isAdmin set', () => {
