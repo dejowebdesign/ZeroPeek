@@ -24,7 +24,6 @@ import {
 } from '@zeropeek/shared';
 
 import { get, post, put, del, setCsrfToken, ApiError } from '../api.js';
-import { backgroundsCard } from '../backgroundsCard.js';
 import { el, render } from '../dom.js';
 import { apply, onLanguageChange, t } from '../i18n.js';
 import { appShell } from '../navigation.js';
@@ -621,7 +620,6 @@ async function showUsers(): Promise<void> {
           { class: 'wrap' },
           summary,
           languageCard(),
-          backgroundsCard(),
           createForm,
           el('h2', { class: 'section-title' }, t('admin.accounts')),
           listWrap,
