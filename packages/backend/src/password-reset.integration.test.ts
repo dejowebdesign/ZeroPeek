@@ -62,7 +62,14 @@ describe.skipIf(!available)('password reset integration', () => {
   let mailHarness: ReturnType<typeof recordingMailer>;
 
   beforeAll(async () => {
-    config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' });
+    // Marker values only: the injected recording mailer means no real transport
+    // is ever created or contacted – these two just mark mail as configured.
+    config = loadConfig({
+      NODE_ENV: 'test',
+      COOKIE_SECURE: 'false',
+      SMTP_URL: 'smtp://smtp.invalid.test:587',
+      MAIL_FROM: 'noreply@example.com',
+    });
     mailHarness = recordingMailer();
     app = await buildApp({ config, mailer: mailHarness.mailer });
     await app.ready();
@@ -348,20 +355,35 @@ describe.skipIf(!available)('password reset integration', () => {
     });
 
     it('works without any SMTP configuration – no mail, but the token flow stays intact', async () => {
-      // The default test config carries no SMTP: the mailer is disabled, the
-      // request still succeeds, and a reset stays possible for anyone who can
-      // reach a token (here: a test-seeded one).
+      // A config without SMTP keeps the whole flow alive: the request succeeds,
+      // no mail goes out, and a reset token is still issued for the account.
+      const harness = recordingMailer();
+      const unconfigured = await buildApp({
+        config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }),
+        mailer: harness.mailer,
+      });
+      await unconfigured.ready();
+
       await createUser({ username: 'maya', password: STRONG, email: 'maya@example.com' });
-      const response = await forgot('maya@example.com');
+      const response = await unconfigured.inject({
+        method: 'POST',
+        url: '/api/auth/forgot-password',
+        payload: { email: 'maya@example.com' },
+      });
       expect(response.statusCode).toBe(200);
-      expect(mailHarness.sent).toHaveLength(0);
+      expect(harness.sent).toHaveLength(0);
       expect(await prisma.passwordResetToken.count()).toBe(1);
 
       // Without a captured mail there is no raw token to use, so seed one.
       await prisma.passwordResetToken.deleteMany({});
       await issueKnownResetToken('maya', 'seeded-token');
-      const resetResponse = await reset('seeded-token', OTHER_STRONG);
+      const resetResponse = await unconfigured.inject({
+        method: 'POST',
+        url: '/api/auth/reset-password',
+        payload: { token: 'seeded-token', password: OTHER_STRONG },
+      });
       expect(resetResponse.statusCode).toBe(200);
+      await unconfigured.close();
     });
 
     it('a missing e-mail argument is a bad request', async () => {

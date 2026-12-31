@@ -100,10 +100,10 @@ export async function requestPasswordReset(
 /**
  * Consume a reset token and set the new password.
  *
- * Throws a 400 with a field issue for a weak password (the shared registration
- * rules, so the wording matches sign-up) and a 400 with code `invalid_token`
- * for an unknown, expired or already-used link. On success: new Argon2id hash,
- * the user's every session revoked, token deleted.
+ * Throws a 422 with code `invalid` and a field issue for a weak password (the
+ * shared registration rules, so the wording matches sign-up) and a 422 with a
+ * `token` issue for an unknown, expired or already-used link. On success: new
+ * Argon2id hash, the user's every session revoked, token deleted.
  */
 export async function resetPassword(token: string, password: string): Promise<void> {
   if (typeof token !== 'string' || token.length === 0) {
