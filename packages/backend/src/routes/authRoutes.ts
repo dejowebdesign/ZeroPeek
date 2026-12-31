@@ -15,6 +15,10 @@
  * role comes from the credential check on the server, never from the request, so
  * a client cannot choose its own context. The two cookie names stay distinct, so
  * a host and a player can still be signed in at the same time in one browser.
+ *
+ * Phase 6.20 adds the self-service password reset: `forgot-password` and
+ * `reset-password`, for every role with an e-mail on file. Both routes are built
+ * so they cannot enumerate accounts, and neither ever logs a token or password.
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -22,6 +26,7 @@ import type { FastifyInstance } from 'fastify';
 import { AppError, badRequest, unauthorized } from '../errors.js';
 import { verifyCredentials } from '../services/userService.js';
 import { registerPlayer, resendVerification, verifyEmail } from '../services/registration.js';
+import { requestPasswordReset, resetPassword } from '../services/passwordReset.js';
 import type { Mailer } from '../services/mailer.js';
 import {
   currentUser,
@@ -49,6 +54,15 @@ interface VerifyBody {
 
 interface ResendBody {
   email?: string;
+}
+
+interface ForgotBody {
+  email?: string;
+}
+
+interface ResetBody {
+  token?: string;
+  password?: string;
 }
 
 export function registerAuthRoutes(app: FastifyInstance, config: AppConfig, mailer: Mailer): void {
@@ -154,6 +168,38 @@ export function registerAuthRoutes(app: FastifyInstance, config: AppConfig, mail
       throw badRequest('An e-mail address is required.');
     }
     await resendVerification(email, config, mailer, request.log);
+    return { ok: true };
+  });
+
+  /**
+   * Request a password-reset link (Phase 6.20). The response is identical
+   * whether the address belongs to a PLAYER, TRAINER, ADMIN, a disabled account
+   * or no account at all, and a mail failure never changes it, so this route
+   * cannot be used to enumerate accounts. Rate-limited like `resend` – the
+   * approved ceiling is about five requests per minute.
+   */
+  app.post<{ Body: ForgotBody }>('/api/auth/forgot-password', limit(5), async (request) => {
+    const email = request.body?.email;
+    if (typeof email !== 'string' || email.trim().length === 0) {
+      throw badRequest('An e-mail address is required.');
+    }
+    await requestPasswordReset(email, config, mailer, request.log);
+    return { ok: true };
+  });
+
+  /**
+   * Consume a reset link and set the new password (Phase 6.20). A weak password
+   * is rejected with the shared registration rules; an unknown, expired or
+   * already-used token answers with code `invalid`. On success the user's every
+   * session is revoked – the client must sign in again with the new password.
+   */
+  app.post<{ Body: ResetBody }>('/api/auth/reset-password', limit(10), async (request) => {
+    const { token, password } = request.body ?? {};
+    if (typeof password !== 'string') {
+      throw badRequest('A new password is required.');
+    }
+    await resetPassword(typeof token === 'string' ? token : '', password);
+    request.log.info('password reset completed');
     return { ok: true };
   });
 }

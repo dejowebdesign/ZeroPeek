@@ -365,6 +365,153 @@ describe('auth page: verification result', () => {
   });
 });
 
+describe('auth page: password reset (Phase 6.20)', () => {
+  it('offers "Passwort vergessen?" on the sign in screen', async () => {
+    stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
+    await bootAuth();
+
+    expect(APP().textContent).toContain('Passwort vergessen?');
+  });
+
+  it('renders the forgot form when the link is clicked', async () => {
+    stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
+    await bootAuth();
+
+    const forgotLink = Array.from(APP().querySelectorAll('button')).find((node) =>
+      (node.textContent ?? '').includes('Passwort vergessen?'),
+    );
+    expect(forgotLink).not.toBeUndefined();
+    forgotLink!.click();
+
+    const text = APP().textContent ?? '';
+    expect(text).toContain('E-Mail');
+    expect(text).toContain('Falls ein Konto mit dieser Adresse existiert');
+  });
+
+  it('posts the forgot request and shows the neutral notice', async () => {
+    const calls = stubFetch([
+      { match: /\/api\/auth\/me$/, body: { user: null } },
+      { match: /\/api\/auth\/forgot-password$/, body: { ok: true } },
+    ]);
+    await bootAuth();
+
+    const forgotLink = Array.from(APP().querySelectorAll('button')).find((node) =>
+      (node.textContent ?? '').includes('Passwort vergessen?'),
+    );
+    forgotLink!.click();
+
+    const email = APP().querySelector<HTMLInputElement>('input[type="email"]');
+    email!.value = 'someone@example.com';
+    APP().querySelector('form')?.dispatchEvent(new Event('submit'));
+
+    await vi.waitFor(() => {
+      expect(APP().textContent).toContain('Wenn ein Konto mit dieser Adresse existiert');
+    });
+    const forgotCall = calls.find((call) => call.url.includes('/api/auth/forgot-password'));
+    expect(forgotCall?.method).toBe('POST');
+    expect(forgotCall?.body).toEqual({ email: 'someone@example.com' });
+  });
+
+  it('renders the reset form from a #reset token', async () => {
+    stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
+    await bootAuth('#reset=good-token');
+
+    const text = APP().textContent ?? '';
+    expect(text).toContain('Neues Passwort');
+    expect(text).toContain('Passwort bestätigen');
+    expect(APP().querySelectorAll('input[type="password"]')).toHaveLength(2);
+  });
+
+  it('posts the new password with the token and shows the success view', async () => {
+    const calls = stubFetch([
+      { match: /\/api\/auth\/me$/, body: { user: null } },
+      { match: /\/api\/auth\/reset-password$/, body: { ok: true } },
+    ]);
+    await bootAuth('#reset=good-token');
+
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
+    password!.value = 'a-long-enough-password';
+    confirm!.value = 'a-long-enough-password';
+    APP().querySelector('form')?.dispatchEvent(new Event('submit'));
+
+    await vi.waitFor(() => {
+      expect(APP().textContent).toContain('Passwort geändert');
+    });
+    const resetCall = calls.find((call) => call.url.includes('/api/auth/reset-password'));
+    expect(resetCall?.body).toEqual({ token: 'good-token', password: 'a-long-enough-password' });
+  });
+
+  it('rejects mismatched passwords without calling the API', async () => {
+    const calls = stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
+    await bootAuth('#reset=good-token');
+
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
+    password!.value = 'a-long-enough-password';
+    confirm!.value = 'a-different-password-here';
+    APP().querySelector('form')?.dispatchEvent(new Event('submit'));
+
+    await vi.waitFor(() => {
+      expect(APP().textContent).toContain('stimmen nicht überein');
+    });
+    expect(calls.some((call) => call.url.includes('/api/auth/reset-password'))).toBe(false);
+  });
+
+  it('rejects a weak password without calling the API', async () => {
+    const calls = stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
+    await bootAuth('#reset=good-token');
+
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
+    password!.value = 'short';
+    confirm!.value = 'short';
+    APP().querySelector('form')?.dispatchEvent(new Event('submit'));
+
+    await vi.waitFor(() => {
+      expect(APP().textContent).toMatch(/at least 10 characters/i);
+    });
+    expect(calls.some((call) => call.url.includes('/api/auth/reset-password'))).toBe(false);
+  });
+
+  it('shows the server error for an invalid or expired token', async () => {
+    stubFetch([
+      { match: /\/api\/auth\/me$/, body: { user: null } },
+      {
+        match: /\/api\/auth\/reset-password$/,
+        status: 422,
+        body: {
+          error: {
+            code: 'invalid',
+            message: 'Please correct the highlighted fields.',
+            issues: [
+              {
+                path: 'token',
+                message: 'This reset link is invalid or has already been used.',
+              },
+            ],
+          },
+        },
+      },
+    ]);
+    await bootAuth('#reset=bad-token');
+
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
+    password!.value = 'a-long-enough-password';
+    confirm!.value = 'a-long-enough-password';
+    APP().querySelector('form')?.dispatchEvent(new Event('submit'));
+
+    await vi.waitFor(() => {
+      expect(APP().textContent).toContain('invalid or has already been used');
+    });
+  });
+});
+
 describe('auth page: calm switch', () => {
   it('calms the starfield and remembers the choice', async () => {
     stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);

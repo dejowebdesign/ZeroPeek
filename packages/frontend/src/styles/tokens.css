@@ -2624,6 +2624,15 @@ body::before {
   flex: 1;
 }
 
+/* Phase 6.20: the "forgot password?" link sits quietly under the sign-in
+   form, before the bordered alternative-actions block. */
+.auth__forgot {
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: center;
+  font-size: var(--type-body);
+}
+
 .auth__alt {
   margin-top: var(--space-5);
   padding-top: var(--space-4);
