@@ -429,7 +429,9 @@ describe('auth page: password reset (Phase 6.20)', () => {
     ]);
     await bootAuth('#reset=good-token');
 
-    const [password, confirm] = Array.from(APP().querySelectorAll<HTMLInputElement>('input[type="password"]'));
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
     password!.value = 'a-long-enough-password';
     confirm!.value = 'a-long-enough-password';
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
@@ -445,7 +447,9 @@ describe('auth page: password reset (Phase 6.20)', () => {
     const calls = stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
     await bootAuth('#reset=good-token');
 
-    const [password, confirm] = Array.from(APP().querySelectorAll<HTMLInputElement>('input[type="password"]'));
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
     password!.value = 'a-long-enough-password';
     confirm!.value = 'a-different-password-here';
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
@@ -460,7 +464,9 @@ describe('auth page: password reset (Phase 6.20)', () => {
     const calls = stubFetch([{ match: /\/api\/auth\/me$/, body: { user: null } }]);
     await bootAuth('#reset=good-token');
 
-    const [password, confirm] = Array.from(APP().querySelectorAll<HTMLInputElement>('input[type="password"]'));
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
     password!.value = 'short';
     confirm!.value = 'short';
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
@@ -493,7 +499,9 @@ describe('auth page: password reset (Phase 6.20)', () => {
     ]);
     await bootAuth('#reset=bad-token');
 
-    const [password, confirm] = Array.from(APP().querySelectorAll<HTMLInputElement>('input[type="password"]'));
+    const [password, confirm] = Array.from(
+      APP().querySelectorAll<HTMLInputElement>('input[type="password"]'),
+    );
     password!.value = 'a-long-enough-password';
     confirm!.value = 'a-long-enough-password';
     APP().querySelector('form')?.dispatchEvent(new Event('submit'));
