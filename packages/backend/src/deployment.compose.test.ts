@@ -174,6 +174,46 @@ describe('portainer stack vs local stack', () => {
   });
 });
 
+describe('password reset and Brevo SMTP wiring (Phase 6.20)', () => {
+  const mailVariables = [
+    'SMTP_HOST',
+    'SMTP_PORT',
+    'SMTP_SECURE',
+    'SMTP_USER',
+    'SMTP_PASS',
+    'SMTP_REQUIRE_TLS',
+    'MAIL_RESET_TTL_MINUTES',
+  ];
+
+  it('forwards every discrete SMTP variable in both compose files', () => {
+    for (const name of mailVariables) {
+      expect(compose, `${name} is missing from docker-compose.portainer.yml`).toMatch(
+        new RegExp(`${name}:\\s*\\$\\{${name}:-`),
+      );
+      expect(devCompose, `${name} is missing from docker-compose.yml`).toMatch(
+        new RegExp(`${name}:\\s*\\$\\{${name}:-`),
+      );
+    }
+  });
+
+  it('never guards the optional mail variables, so deployments stay unbroken', () => {
+    for (const name of mailVariables) {
+      expect(required, `${name} must not be a required (:?) variable`).not.toContain(name);
+      expect(requiredVariables(devCompose), `${name} must not be required locally`).not.toContain(
+        name,
+      );
+    }
+  });
+
+  it('documents the discrete variables and the SMTP_URL priority in both guides', () => {
+    for (const name of mailVariables) {
+      expect(portainerDoc, `${name} is missing from PORTAINER.md`).toContain(`${name}`);
+      expect(environmentDoc, `${name} is missing from ENVIRONMENT.md`).toContain(`${name}`);
+    }
+    expect(environmentDoc).toMatch(/SMTP_URL[^.\n]*wins|wins[^.\n]*SMTP_URL/i);
+  });
+});
+
 describe('bootstrap administrator wiring', () => {
   it('passes BOOTSTRAP_ADMIN_USER and BOOTSTRAP_ADMIN_PASSWORD through to the backend', () => {
     // The backend reads these from its environment; the compose file must forward

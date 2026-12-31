@@ -14,6 +14,7 @@ import {
   isPostgresUrl,
   loadConfig,
   resolveDatabaseUrl,
+  resolveSmtpUrl,
 } from './config.js';
 
 /** A complete, valid production environment. */
@@ -327,6 +328,119 @@ describe('mail configuration (Phase 6.3)', () => {
   it('warns in production when mail is not configured', () => {
     const config = loadConfig(VALID_PRODUCTION);
     expect(config.warnings.some((warning) => warning.includes('SMTP_URL'))).toBe(true);
+  });
+});
+
+describe('SMTP assembly and password-reset TTL (Phase 6.20)', () => {
+  it('prefers an explicit SMTP_URL over the discrete variables', () => {
+    expect(
+      resolveSmtpUrl({
+        SMTP_URL: ' smtp://legacy:pass@smtp.example.com:2525 ',
+        SMTP_HOST: 'smtp-relay.brevo.com',
+        SMTP_USER: 'brevo@example.com',
+        SMTP_PASS: 'secret',
+      }),
+    ).toBe('smtp://legacy:pass@smtp.example.com:2525');
+  });
+
+  it('builds the URL from the discrete Brevo variables and defaults to port 587', () => {
+    const url = resolveSmtpUrl({
+      SMTP_HOST: 'smtp-relay.brevo.com',
+      SMTP_USER: 'noreply@mail.zeropeek.xubi.org',
+      SMTP_PASS: 'secret',
+    })!;
+    const parsed = new URL(url);
+    expect(parsed.protocol).toBe('smtp:');
+    expect(parsed.hostname).toBe('smtp-relay.brevo.com');
+    expect(parsed.port).toBe('587');
+    // The user is percent-encoded (the @ would end the authority otherwise).
+    expect(decodeURIComponent(parsed.username)).toBe('noreply@mail.zeropeek.xubi.org');
+    expect(decodeURIComponent(parsed.password)).toBe('secret');
+  });
+
+  it('honours SMTP_PORT and SMTP_SECURE', () => {
+    const plain = new URL(
+      resolveSmtpUrl({
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_PORT: '2525',
+        SMTP_USER: 'u',
+        SMTP_PASS: 'p',
+      })!,
+    );
+    expect(plain.protocol).toBe('smtp:');
+    expect(plain.port).toBe('2525');
+
+    const secure = new URL(
+      resolveSmtpUrl({
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_SECURE: 'true',
+        SMTP_USER: 'u',
+        SMTP_PASS: 'p',
+      })!,
+    );
+    // Secure means the implicit-TLS scheme, still on the default relay port.
+    expect(secure.protocol).toBe('smtps:');
+    expect(secure.port).toBe('587');
+  });
+
+  it('encodes credentials so special characters cannot break the URL', () => {
+    const url = resolveSmtpUrl({
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_USER: 'a@b',
+      SMTP_PASS: 'p@ss:word',
+    })!;
+    // Exactly one authority – the password cannot smuggle a new host in.
+    expect(new URL(url).host).toBe('smtp.example.com:587');
+    expect(decodeURIComponent(new URL(url).username)).toBe('a@b');
+    expect(decodeURIComponent(new URL(url).password)).toBe('p@ss:word');
+  });
+
+  it('falls back to 587 for an unusable port and needs all three parts', () => {
+    const url = resolveSmtpUrl({
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: 'nope',
+      SMTP_USER: 'u',
+      SMTP_PASS: 'p',
+    })!;
+    expect(new URL(url).port).toBe('587');
+    expect(resolveSmtpUrl({ SMTP_HOST: 'smtp.example.com', SMTP_USER: 'u' })).toBeUndefined();
+    expect(resolveSmtpUrl({ SMTP_USER: 'u', SMTP_PASS: 'p' })).toBeUndefined();
+    expect(resolveSmtpUrl({})).toBeUndefined();
+  });
+
+  it('assembles the discrete variables into the config and keeps the no-op without them', () => {
+    const config = loadConfig({
+      SMTP_HOST: 'smtp-relay.brevo.com',
+      SMTP_USER: 'u',
+      SMTP_PASS: 'p',
+      MAIL_FROM: 'noreply@mail.zeropeek.xubi.org',
+    });
+    const parsed = new URL(config.smtpUrl);
+    expect(parsed.hostname).toBe('smtp-relay.brevo.com');
+    expect(parsed.port).toBe('587');
+    expect(loadConfig(VALID_PRODUCTION).smtpUrl).toBe('');
+  });
+
+  it('defaults requireTLS on and lets only an explicit flag relax it', () => {
+    expect(loadConfig({}).smtpRequireTls).toBe(true);
+    expect(loadConfig({ SMTP_REQUIRE_TLS: 'false' }).smtpRequireTls).toBe(false);
+    expect(loadConfig({ SMTP_REQUIRE_TLS: 'off' }).smtpRequireTls).toBe(false);
+    expect(loadConfig({ SMTP_REQUIRE_TLS: 'true' }).smtpRequireTls).toBe(true);
+  });
+
+  it('defaults the reset link lifetime to 60 minutes and reads MAIL_RESET_TTL_MINUTES', () => {
+    expect(loadConfig({}).passwordResetTtlMs).toBe(60 * 60 * 1000);
+    expect(loadConfig({ MAIL_RESET_TTL_MINUTES: '15' }).passwordResetTtlMs).toBe(15 * 60 * 1000);
+    expect(loadConfig({ MAIL_RESET_TTL_MINUTES: '0' }).passwordResetTtlMs).toBe(60 * 60 * 1000);
+    expect(loadConfig({ MAIL_RESET_TTL_MINUTES: 'x' }).passwordResetTtlMs).toBe(60 * 60 * 1000);
+  });
+
+  it('names both SMTP forms in the production warning', () => {
+    const config = loadConfig(VALID_PRODUCTION);
+    const warning = config.warnings.find((entry) => entry.includes('SMTP'));
+    expect(warning).toBeDefined();
+    expect(warning).toContain('SMTP_URL');
+    expect(warning).toContain('SMTP_HOST');
   });
 });
 

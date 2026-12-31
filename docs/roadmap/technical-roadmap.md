@@ -984,6 +984,39 @@ Report: `docs/reports/phase-6-16-i18n-de-en.md`.
 
 ---
 
+## 13.2 Phase 6.20 – Passwort-Zurücksetzen per E-Mail (Brevo-Vorbereitung)
+
+Self-Service-Reset für **alle Rollen** (PLAYER, TRAINER, ADMIN) mit hinterlegter
+E-Mail-Adresse. Registrierung und Verifizierung aus Phase 6.3 bleiben unverändert;
+Reset und Verifizierung nutzen dieselben Token-Regeln und denselben Mailer.
+
+| Punkt                  | Inhalt                                                                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Ziel**               | Passwort vergessen? – E-Mail-Link, gültig 60 Minuten, einmalige Verwendung; danach sind alle Sessions des Kontos widerrufen.                                                                                                               |
+| **Betroffene Dateien** | `config.ts` (`resolveSmtpUrl`, TTL), `mailer.ts` (Design-Shell, `resetEmail()`, `requireTLS`), neu `services/passwordReset.ts`, `authRoutes.ts`, `frontend/src/pages/auth.ts`, `messages.ts`                                               |
+| **Datenmodelle**       | neu `password_reset_tokens` (id, user_id FK cascade, `token_hash` unique, expires_at, created_at) — **eine** neue Tabelle, bestehende unverändert                                                                                          |
+| **API-Änderungen**     | neu `POST /api/auth/forgot-password` und `POST /api/auth/reset-password`; bestehende Routen unverändert                                                                                                                                    |
+| **SMTP**               | `SMTP_URL` bleibt Override und gewinnt; sonst `SMTP_HOST`/`SMTP_PORT`(587)/`SMTP_SECURE`(false=STARTTLS)/`SMTP_USER`/`SMTP_PASS`; Brevo-Relay `smtp-relay.brevo.com` als dokumentiertes Beispiel; No-op ohne Konfiguration bleibt          |
+| **Risiken**            | Konto-Enumeration über Reset-Formular; Token-Leak in Logs; SMTP-Ausfall während Registrierung/Reset; Replay abgelaufener Links                                                                                                             |
+| **Teststrategie**      | `password-reset.integration.test.ts` gegen echte DB (Erfolg, Unbekannt, Abgelaufen, Wiederverwendung, Sessions, Rollen, SMTP-Fehler, Rate-Limit); `config.test.ts`, `mailer.test.ts`, `deployment.compose.test.ts`, `auth.test.ts` (jsdom) |
+| **Abnahmekriterien**   | Antworten bei bekannter und unbekannter Adresse identisch; Reset löscht Token und alle Sessions; abgelaufener/gebrauchter Link scheitert; Registrierung funktioniert ohne SMTP weiter; keine Credentials in Git                            |
+| **Aufwand**            | mittel                                                                                                                                                                                                                                     |
+
+**Identische Antwort, echtes Token-Arbeiten auf beiden Pfaden:** Die
+forgot-Route erzeugt auch für unbekannte Adressen denselben Antworttext; nur der
+Mailversand unterscheidet sich. SMTP-Fehler werden geloggt (ohne Token), nie an
+die Antwort durchgereicht — ein Relay-Ausfall darf Registrierung und Reset nicht
+scheitern lassen.
+
+**Sessions und Rollen:** Der erfolgreiche Reset aktualisiert das Argon2id-Hash,
+löscht **jede** Session des Nutzers (host wie player) und entfernt den Token in
+derselben Transaktion. Abgelaufene Tokens werden beim Versuch gelöscht. Das
+Erneueren eines Links ersetzt die alten Tokens des Kontos vollständig.
+
+Report: `docs/reports/phase-6-20-password-reset.md`.
+
+---
+
 ## 14. Querschnittsthemen (in mehreren Phasen)
 
 | Thema                               | Phasen               | Vorschlag                                                                         |

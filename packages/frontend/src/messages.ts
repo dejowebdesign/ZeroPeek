@@ -35,6 +35,7 @@ const de = {
   'common.remove': 'Entfernen',
   'common.save': 'Speichern',
   'common.saved': 'Gespeichert.',
+  'common.send': 'Senden',
   'common.edit': 'Bearbeiten',
   'common.back': 'Zurück',
   'common.next': 'Weiter',
@@ -144,6 +145,20 @@ const de = {
     'Dieses Spielerkonto ist unabhängig von einer Host-Anmeldung in diesem Browser. Beide können gleichzeitig aktiv sein.',
   'auth.usernameHint': 'Diesen Namen sehen andere Spieler.',
   'auth.verified': 'E-Mail bestätigt',
+  // Password reset (Phase 6.20)
+  'auth.forgotPassword': 'Passwort vergessen?',
+  'auth.forgotTitle': 'Passwort zurücksetzen',
+  'auth.forgotHint':
+    'Gib deine E-Mail-Adresse ein. Falls ein Konto mit dieser Adresse existiert, senden wir dir einen Link zum Zurücksetzen.',
+  'auth.resetSent':
+    'Wenn ein Konto mit dieser Adresse existiert, ist ein Link zum Zurücksetzen unterwegs.',
+  'auth.resetTitle': 'Neues Passwort wählen',
+  'auth.resetHint': 'Gib dein neues Passwort ein und bestätige es.',
+  'auth.newPassword': 'Neues Passwort',
+  'auth.confirmNewPassword': 'Passwort bestätigen',
+  'auth.passwordsMismatch': 'Die Passwörter stimmen nicht überein.',
+  'auth.resetSuccess': 'Passwort geändert',
+  'auth.resetSuccessHint': 'Du kannst dich jetzt mit deinem neuen Passwort anmelden.',
 
   // -- Validation ---------------------------------------------------------
   'validation.required': 'Pflichtfeld.',
@@ -489,6 +504,7 @@ const en: Record<MessageKey, string> = {
   'common.remove': 'Remove',
   'common.save': 'Save',
   'common.saved': 'Saved.',
+  'common.send': 'Send',
   'common.edit': 'Edit',
   'common.back': 'Back',
   'common.next': 'Next',
@@ -596,6 +612,19 @@ const en: Record<MessageKey, string> = {
     'This player account is separate from any host sign-in in this browser. Both can be active at the same time.',
   'auth.usernameHint': 'This is the name other players see.',
   'auth.verified': 'E-mail confirmed',
+  // Password reset (Phase 6.20)
+  'auth.forgotPassword': 'Forgot your password?',
+  'auth.forgotTitle': 'Reset your password',
+  'auth.forgotHint':
+    'Enter your e-mail address. If an account exists for this address, we will send you a reset link.',
+  'auth.resetSent': 'If an account exists for this address, a reset link is on its way.',
+  'auth.resetTitle': 'Choose a new password',
+  'auth.resetHint': 'Enter your new password twice to confirm it.',
+  'auth.newPassword': 'New password',
+  'auth.confirmNewPassword': 'Confirm password',
+  'auth.passwordsMismatch': 'The passwords do not match.',
+  'auth.resetSuccess': 'Password changed',
+  'auth.resetSuccessHint': 'You can now sign in with your new password.',
 
   // -- Validation ---------------------------------------------------------
   'validation.required': 'Required.',

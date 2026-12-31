@@ -93,18 +93,45 @@ export interface AppConfig {
   bootstrapAdminUser?: string;
   bootstrapAdminPassword?: string;
   /**
-   * Outgoing mail (Phase 6.3). `smtpUrl` is a Nodemailer connection URL
-   * (`smtp://user:pass@host:port` or `smtps://…`); when empty, mail sending is
-   * disabled and registration still works (the verification link is never
-   * logged, in any environment – a token in a log is a credential in a log;
-   * the link is re-issued from the UI once mail is configured). `mailFrom` is
-   * the verified sender address, `mailFromName` its display name.
+   * Outgoing mail (Phase 6.3; discrete variables since Phase 6.20). `smtpUrl`
+   * is a Nodemailer connection URL (`smtp://user:pass@host:port` or `smtps://…`);
+   * when empty, mail sending is disabled and registration still works (the
+   * verification link is never logged, in any environment – a token in a log is
+   * a credential in a log; the link is re-issued from the UI once mail is
+   * configured). `mailFrom` is the verified sender address, `mailFromName` its
+   * display name.
+   *
+   * Resolution priority (documented in docs/deployment/ENVIRONMENT.md):
+   *  1. An explicit `SMTP_URL` wins verbatim – the Phase 6.3 deployment style
+   *     keeps working untouched.
+   *  2. Otherwise the URL is derived from the discrete parts `SMTP_HOST` plus
+   *     `SMTP_USER`/`SMTP_PASS` (and optional `SMTP_PORT`, default 587, and
+   *     `SMTP_SECURE`, default false → STARTTLS on the relay port). A password
+   *     containing `@ : / # ? %` or spaces is percent-encoded, so the parts are
+   *     safe even with unusual credentials.
+   *  3. Neither present → no transport, everything mail-related degrades to a
+   *     no-op exactly as before.
    */
   smtpUrl: string;
   mailFrom: string;
   mailFromName: string;
+  /**
+   * Whether a non-secure (`smtp://`) connection must upgrade to STARTTLS.
+   * Default **true** – the Brevo relay on 587 is a STARTTLS relay, and silently
+   * falling back to plaintext would send credentials unencrypted. `false` only
+   * when `SMTP_REQUIRE_TLS` explicitly says so (a local test relay is the
+   * documented escape hatch). Irrelevant for `smtps://` (implicit TLS).
+   */
+  smtpRequireTls: boolean;
   /** How long a verification link stays valid (`MAIL_VERIFY_TTL_HOURS`, default 24). */
   emailVerifyTtlMs: number;
+  /**
+   * How long a password-reset link stays valid (`MAIL_RESET_TTL_MINUTES`,
+   * default 60, Phase 6.20). Deliberately much shorter than a verification
+   * link: the reset action is sensitive and the user is expected to be sitting
+   * in front of the mailbox when they requested it.
+   */
+  passwordResetTtlMs: number;
   /**
    * Whether the stricter per-route limits on the auth endpoints are enforced.
    * On everywhere except the test environment (where a suite would trip them),
@@ -233,6 +260,64 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv): string | undefined {
   const password = encodeUrlComponent(POSTGRES_PASSWORD);
   const database = encodeUrlComponent(POSTGRES_DB);
   return `postgresql://${user}:${password}@${host}:${port}/${database}?schema=public`;
+}
+
+/**
+ * Resolve the SMTP connection URL (Phase 6.20).
+ *
+ * `SMTP_URL` wins when set – the Phase 6.3 deployments keep working verbatim.
+ * Otherwise the URL is derived from the discrete parts: `SMTP_HOST` plus
+ * `SMTP_USER` and `SMTP_PASS` are required, `SMTP_PORT` defaults to 587 (the
+ * Brevo relay port) and `SMTP_SECURE=true` selects the implicit-TLS scheme
+ * `smtps://` instead of `smtp://`. The credentials are percent-encoded with the
+ * same helper the database URL uses, so a password containing `@`, `:`, `/`,
+ * `#`, `?`, `%` or a space cannot corrupt the URL. Returns `undefined` when
+ * neither form is available – mail then stays a no-op, exactly as before.
+ */
+export function resolveSmtpUrl(env: NodeJS.ProcessEnv): string | undefined {
+  if (isNonEmpty(env.SMTP_URL)) return env.SMTP_URL.trim();
+
+  const { SMTP_HOST, SMTP_USER, SMTP_PASS } = env;
+  if (!isNonEmpty(SMTP_HOST) || !isNonEmpty(SMTP_USER) || !isNonEmpty(SMTP_PASS)) {
+    return undefined;
+  }
+
+  const rawPort = (env.SMTP_PORT ?? '').trim();
+  const port = Number.parseInt(rawPort, 10);
+  const usablePort = Number.isInteger(port) && port > 0 && port < 65536 ? port : 587;
+  const scheme = readBooleanFlag(env.SMTP_SECURE, false) ? 'smtps' : 'smtp';
+  const user = encodeUrlComponent(SMTP_USER.trim());
+  const password = encodeUrlComponent(SMTP_PASS.trim());
+  return `${scheme}://${user}:${password}@${SMTP_HOST.trim()}:${usablePort}`;
+}
+
+/**
+ * A boolean env flag in the style the repo already uses for `AUTH_RATE_LIMITS`:
+ * only an explicit `0`/`false`/`off`/`no` turns it off, only an explicit
+ * `1`/`true`/`on`/`yes` turns it on; unset falls back to the default.
+ */
+function readBooleanFlag(value: string | undefined, fallback: boolean): boolean {
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (['0', 'false', 'off', 'no'].includes(normalized)) return false;
+  if (['1', 'true', 'on', 'yes'].includes(normalized)) return true;
+  return fallback;
+}
+
+/**
+ * Whether a non-secure SMTP connection must enforce STARTTLS (default true).
+ * The plaintext fallback would hand the SMTP credentials over unencrypted, so
+ * the safe default is the strict one; only an explicit `SMTP_REQUIRE_TLS=false`
+ * relaxes it (documented escape hatch for a local test relay).
+ */
+function readSmtpRequireTls(value: string | undefined): boolean {
+  return readBooleanFlag(value, true);
+}
+
+/** Read a positive minute count for the password-reset link lifetime (default 60). */
+function readResetTtlMs(value: string | undefined): number {
+  const minutes = Number.parseInt(value ?? '', 10);
+  if (Number.isInteger(minutes) && minutes > 0) return minutes * 60 * 1000;
+  return 60 * 60 * 1000;
 }
 
 /** Whether a value parses as an absolute http(s) URL. */
@@ -425,12 +510,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       problems.push(`CORS_ORIGIN must be an absolute http(s) URL, got "${corsOrigin}".`);
     }
 
-    // Registration is optional, so a missing mail configuration is a warning,
-    // not a blocker: the backend starts, but the verification e-mail cannot be
-    // sent until SMTP_URL and MAIL_FROM are set.
-    if (!isNonEmpty(env.SMTP_URL) || !isNonEmpty(env.MAIL_FROM)) {
+    // Registration and password reset are optional, so a missing mail
+    // configuration is a warning, not a blocker: the backend starts, but the
+    // verification and reset e-mails cannot be sent until a transport (SMTP_URL
+    // or SMTP_HOST/SMTP_USER/SMTP_PASS) and MAIL_FROM are set.
+    const mailConfigured = isMailConfigured({
+      smtpUrl: resolveSmtpUrl(env) ?? '',
+      mailFrom: env.MAIL_FROM ?? '',
+    });
+    if (!mailConfigured) {
       warnings.push(
-        'SMTP_URL and/or MAIL_FROM are not set, so verification e-mails cannot be sent. Player registration still works, but new players cannot confirm their address until both are configured (see docs/deployment/ENVIRONMENT.md).',
+        'No SMTP transport (SMTP_URL, or SMTP_HOST with SMTP_USER and SMTP_PASS) and/or MAIL_FROM are set, so verification and password-reset e-mails cannot be sent. Player registration still works, but new players cannot confirm their address and self-service password reset stays unavailable until both are configured (see docs/deployment/ENVIRONMENT.md).',
       );
     }
 
@@ -477,10 +567,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...(env.BOOTSTRAP_ADMIN_PASSWORD
       ? { bootstrapAdminPassword: env.BOOTSTRAP_ADMIN_PASSWORD }
       : {}),
-    smtpUrl: isNonEmpty(env.SMTP_URL) ? env.SMTP_URL : '',
+    smtpUrl: resolveSmtpUrl(env) ?? '',
     mailFrom: isNonEmpty(env.MAIL_FROM) ? env.MAIL_FROM : '',
     mailFromName: isNonEmpty(env.MAIL_FROM_NAME) ? env.MAIL_FROM_NAME : 'ZeroPeek',
+    smtpRequireTls: readSmtpRequireTls(env.SMTP_REQUIRE_TLS),
     emailVerifyTtlMs: readVerifyTtlMs(env.MAIL_VERIFY_TTL_HOURS),
+    passwordResetTtlMs: readResetTtlMs(env.MAIL_RESET_TTL_MINUTES),
     // Disabled in tests by default (a suite makes many requests); an explicit
     // AUTH_RATE_LIMITS value always wins, so a test can turn them back on.
     authRateLimits:

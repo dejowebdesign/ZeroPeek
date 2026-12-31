@@ -53,6 +53,7 @@ model User {
   sessions                Session[]
   quizzes                 Quiz[]
   emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
   profile                 PlayerProfile?
   gamePlayers             GamePlayer[]
   xpLedger                XpLedger[]
@@ -193,6 +194,26 @@ model EmailVerificationToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("email_verification_tokens")
+}
+
+/// A password-reset token (Phase 6.20). Same shape and security model as the
+/// verification token above: the e-mail carries the raw value, the database
+/// stores only its SHA-256 hash, and a reset consumes and deletes the row.
+/// Requesting a new reset link deletes the user's previous reset tokens, so an
+/// old link can never race a new one. `onDelete: Cascade` keeps a deleted
+/// account from leaving orphaned links behind.
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 /// Server-side session. The cookie only carries the opaque `id`; everything

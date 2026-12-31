@@ -17,7 +17,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { QUESTION_TYPE_IDS } from '@zeropeek/shared';
 
 import { AppError } from './errors.js';
-import { createMailer } from './services/mailer.js';
+import { createMailer, type Mailer } from './services/mailer.js';
 import { registerAdminRoutes } from './routes/adminRoutes.js';
 import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerBackgroundRoutes } from './routes/backgroundRoutes.js';
@@ -43,9 +43,15 @@ const CONTENT_SECURITY_POLICY = [
 
 export interface BuildAppOptions {
   config: AppConfig;
+  /**
+   * Optional mailer override (Phase 6.20). Defaults to the real transport from
+   * the config; tests pass a recording or failing fake to exercise the mail
+   * paths of registration and password reset without a live SMTP server.
+   */
+  mailer?: Mailer;
 }
 
-export async function buildApp({ config }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, mailer }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.nodeEnv === 'test' ? false : { level: config.logLevel, transport: undefined },
     trustProxy: true,
@@ -152,7 +158,7 @@ export async function buildApp({ config }: BuildAppOptions): Promise<FastifyInst
     questionTypes: QUESTION_TYPE_IDS.length,
   }));
 
-  registerAuthRoutes(app, config, createMailer(config));
+  registerAuthRoutes(app, config, mailer ?? createMailer(config));
   registerPlayerAuthRoutes(app, config);
   registerQuizRoutes(app, config);
   registerReportRoutes(app, config);

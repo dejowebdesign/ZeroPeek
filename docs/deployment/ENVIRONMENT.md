@@ -213,20 +213,32 @@ a loop, which only makes it worse.
 
 ## Optional
 
-| Variable                | Required | Default    | Description                                                                                                                                                          |
-| ----------------------- | -------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SMTP_URL`              | no       | –          | SMTP connection URL used for account confirmation (Phase 6.3). Any provider that speaks SMTP works, e.g. Brevo's relay: `smtps://user:key@smtp-relay.brevo.com:465`. |
-| `MAIL_FROM`             | no       | –          | Verified sender address for outgoing mail.                                                                                                                           |
-| `MAIL_FROM_NAME`        | no       | `ZeroPeek` | Display name shown next to `MAIL_FROM`.                                                                                                                              |
-| `MAIL_VERIFY_TTL_HOURS` | no       | `24`       | How long an e-mail confirmation link stays valid.                                                                                                                    |
-| `AUTH_RATE_LIMITS`      | no       | `true`     | Enforce the stricter per-route limits on the auth endpoints. Set to `false` only when a trusted proxy makes them misfire.                                            |
-| `SOCKET_RATE_LIMITS`    | no       | `true`     | Enforce the Socket.IO gameplay limits for `join`/`answer`/`rejoin` (Phase 6.8.5). Set to `false` only for a trusted, high-volume client.                             |
+| Variable                 | Required | Default    | Description                                                                                                                                                          |
+| ------------------------ | -------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_URL`               | no       | –          | SMTP connection URL used for account confirmation (Phase 6.3). Any provider that speaks SMTP works, e.g. Brevo's relay: `smtps://user:key@smtp-relay.brevo.com:465`. |
+| `MAIL_FROM`              | no       | –          | Verified sender address for outgoing mail.                                                                                                                           |
+| `MAIL_FROM_NAME`         | no       | `ZeroPeek` | Display name shown next to `MAIL_FROM`.                                                                                                                              |
+| `MAIL_VERIFY_TTL_HOURS`  | no       | `24`       | How long an e-mail confirmation link stays valid.                                                                                                                    |
+| `AUTH_RATE_LIMITS`       | no       | `true`     | Enforce the stricter per-route limits on the auth endpoints. Set to `false` only when a trusted proxy makes them misfire.                                            |
+| `SMTP_HOST`              | no       | –          | Relay host, e.g. `smtp-relay.brevo.com`. Alternative to `SMTP_URL` (Phase 6.20).                                                                                     |
+| `SMTP_PORT`              | no       | `587`      | Relay port; `587` is Brevo's STARTTLS port.                                                                                                                          |
+| `SMTP_SECURE`            | no       | `false`    | `true` uses implicit TLS (`smtps://`, Brevo port 465); `false` means STARTTLS on a plain connection.                                                                 |
+| `SMTP_USER`              | no       | –          | SMTP login, e.g. the address of the verified sending domain. Environment only.                                                                                       |
+| `SMTP_PASS`              | no       | –          | SMTP password / Brevo API key. Environment only, never in git.                                                                                                       |
+| `SMTP_REQUIRE_TLS`       | no       | `true`     | Enforce STARTTLS on plain `smtp://` connections. Only an explicit `false` relaxes it (local test relay).                                                             |
+| `MAIL_RESET_TTL_MINUTES` | no       | `60`       | How long a password-reset link stays valid (Phase 6.20).                                                                                                             |
+| `SOCKET_RATE_LIMITS`     | no       | `true`     | Enforce the Socket.IO gameplay limits for `join`/`answer`/`rejoin` (Phase 6.8.5). Set to `false` only for a trusted, high-volume client.                             |
 
-Player self-registration (Phase 6.3) is optional and works without mail: the
-account is created, but the confirmation link cannot be sent until `SMTP_URL`
-and `MAIL_FROM` are both set. In production the backend logs a warning on start
-when they are missing. Never put credentials in the repository; set them as
-deployment secrets.
+Player self-registration (Phase 6.3) and password reset (Phase 6.20) work
+without mail: the account is created, and a reset request is always answered
+neutrally – but confirmation and reset links cannot be sent until a transport
+and `MAIL_FROM` are configured. A transport is either `SMTP_URL` or the full
+set `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` (`SMTP_PORT` and `SMTP_SECURE` are
+optional). Priority is unambiguous: a non-empty `SMTP_URL` always wins and the
+discrete variables are then ignored. Plain `smtp://` connections enforce
+STARTTLS by default, so credentials never leave unencrypted. In production the
+backend logs a warning on start when mail is not configured. Never put
+credentials in the repository; set them as deployment secrets.
 
 ---
 
@@ -237,6 +249,8 @@ deployments keep working:
 
 - `APP_BASE_URL` takes precedence over the legacy `PUBLIC_BASE_URL`.
 - `COOKIE_NAME` takes precedence over the legacy `SESSION_COOKIE_NAME`.
+- `SMTP_URL` keeps working unchanged and outranks the discrete `SMTP_*`
+  variables introduced in Phase 6.20.
 
 ## Generating secrets
 

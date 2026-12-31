@@ -1,9 +1,12 @@
 /**
- * Auth surface: sign in, register and confirm an e-mail (Phase 6.3).
+ * Auth surface: sign in, register and confirm an e-mail (Phase 6.3), plus the
+ * self-service password reset (Phase 6.20).
  *
  * A single, standalone page (auth.html) over the animated starfield. It offers
  * the *optional* player registration next to the ordinary sign in; it never
- * blocks joining a game as a guest, which lives on the player surface.
+ * blocks joining a game as a guest, which lives on the player surface. The
+ * forgot/reset screens reuse the same card and controls – there is deliberately
+ * no second auth surface.
  *
  * The forms are built through `el`, so dynamic text is always `textContent` and
  * the page stays compatible with the strict CSP. Validation runs twice: the
@@ -14,6 +17,7 @@
 import {
   PASSWORD_MIN_LENGTH,
   passwordStrength,
+  validatePassword,
   validateRegistration,
   type ValidationIssue,
 } from '@zeropeek/shared';
@@ -146,6 +150,11 @@ function showSignIn(message?: string): void {
         el('h1', { class: 'auth__title' }, t('common.signIn')),
         el('p', { class: 'auth__subtitle muted' }, t('auth.signInHint')),
         form,
+        el(
+          'div',
+          { class: 'auth__forgot' },
+          linkButton(t('auth.forgotPassword'), () => showForgot()),
+        ),
         el(
           'div',
           { class: 'auth__alt' },
@@ -314,6 +323,190 @@ function showRegistered(email: string, mailSent: boolean): void {
   );
 }
 
+/**
+ * "Forgot your password?" – enter an e-mail address (Phase 6.20). The neutral
+ * success notice never reveals whether an account exists.
+ */
+function showForgot(): void {
+  const email = el('input', { class: 'input', type: 'email', autocomplete: 'email' });
+  const feedback = el('div');
+  const submit = button(t('common.send'), { variant: 'primary', type: 'submit' });
+
+  const form = el(
+    'form',
+    {
+      class: 'auth__form',
+      onsubmit: async (event: Event) => {
+        event.preventDefault();
+        feedback.replaceChildren();
+        if (email.value.trim().length === 0) {
+          feedback.replaceChildren(notice(t('auth.forgotHint'), 'error'));
+          return;
+        }
+        setBusy(submit, true);
+        try {
+          await post('/api/auth/forgot-password', { email: email.value.trim() });
+          showForgotSent();
+        } catch (error) {
+          feedback.replaceChildren(notice(errorText(error), 'error'));
+          setBusy(submit, false);
+        }
+      },
+    },
+    field(t('common.email'), email, t('auth.emailHint')),
+    feedback,
+    el('div', { class: 'auth__actions' }, submit),
+  );
+
+  renderRoot(
+    authFrame(
+      el(
+        'div',
+        null,
+        brand(),
+        el('h1', { class: 'auth__title' }, t('auth.forgotTitle')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.forgotHint')),
+        form,
+        el(
+          'div',
+          { class: 'auth__alt' },
+          el('span', { class: 'muted' }, t('auth.alreadyHaveAccount')),
+          linkButton(t('common.signIn'), () => showSignIn()),
+        ),
+        calmToggle(),
+      ),
+    ),
+  );
+  email.focus();
+}
+
+/** The neutral "request received" notice shown after a `forgot-password` call. */
+function showForgotSent(): void {
+  renderRoot(
+    authFrame(
+      el(
+        'div',
+        null,
+        brand(),
+        el('div', { class: 'auth__icon auth__icon--ok' }, '✉'),
+        el('h1', { class: 'auth__title' }, t('auth.checkInbox')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.resetSent')),
+        el(
+          'div',
+          { class: 'auth__actions' },
+          button(t('auth.backToSignIn'), { variant: 'secondary', onClick: () => showSignIn() }),
+        ),
+        calmToggle(),
+      ),
+    ),
+  );
+}
+
+/**
+ * The `#reset=<token>` view: choose a new password (Phase 6.20).
+ *
+ * The token is only ever POSTed back to the server – it is never shown, and
+ * never logged. The shared registration rules give fast client-side feedback;
+ * the server validates again and answers with the same wording.
+ */
+function showReset(token: string): void {
+  const password = el('input', {
+    class: 'input',
+    type: 'password',
+    autocomplete: 'new-password',
+  });
+  const confirm = el('input', {
+    class: 'input',
+    type: 'password',
+    autocomplete: 'new-password',
+  });
+  const feedback = el('div');
+  const submit = button(t('common.save'), { variant: 'primary', type: 'submit' });
+
+  const form = el(
+    'form',
+    {
+      class: 'auth__form',
+      onsubmit: async (event: Event) => {
+        event.preventDefault();
+        feedback.replaceChildren();
+        if (password.value.length === 0) return;
+        if (password.value !== confirm.value) {
+          feedback.replaceChildren(notice(t('auth.passwordsMismatch'), 'error'));
+          return;
+        }
+        const issues = validatePassword(password.value);
+        if (issues.length > 0) {
+          feedback.replaceChildren(notice(issues[0]!.message, 'error'));
+          return;
+        }
+        setBusy(submit, true);
+        try {
+          await post('/api/auth/reset-password', { token, password: password.value });
+          // The token is single-use and the link must not be replayed from the
+          // address bar: clear the hash before showing the success screen.
+          history.replaceState(null, '', location.pathname + location.search);
+          showResetSuccess();
+        } catch (error) {
+          if (error instanceof ApiError && error.issues?.length) {
+            feedback.replaceChildren(notice(error.issues[0]!.message, 'error'));
+          } else {
+            feedback.replaceChildren(notice(errorText(error), 'error'));
+          }
+          setBusy(submit, false);
+        }
+      },
+    },
+    field(t('auth.newPassword'), password),
+    field(t('auth.confirmNewPassword'), confirm),
+    feedback,
+    el('div', { class: 'auth__actions' }, submit),
+  );
+
+  renderRoot(
+    authFrame(
+      el(
+        'div',
+        null,
+        brand(),
+        el('h1', { class: 'auth__title' }, t('auth.resetTitle')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.resetHint')),
+        form,
+        el(
+          'div',
+          { class: 'auth__alt' },
+          el('span', { class: 'muted' }, t('auth.alreadyHaveAccount')),
+          linkButton(t('common.signIn'), () => showSignIn()),
+        ),
+        calmToggle(),
+      ),
+    ),
+  );
+  password.focus();
+}
+
+/** The success screen after a completed reset; all old sessions are gone. */
+function showResetSuccess(): void {
+  renderRoot(
+    authFrame(
+      el(
+        'div',
+        null,
+        brand(),
+        el('div', { class: 'auth__icon auth__icon--ok' }, '✓'),
+        el('h1', { class: 'auth__title' }, t('auth.resetSuccess')),
+        el('p', { class: 'auth__subtitle muted' }, t('auth.resetSuccessHint')),
+        el(
+          'div',
+          { class: 'auth__actions' },
+          button(t('common.signIn'), { variant: 'primary', onClick: () => showSignIn() }),
+        ),
+        calmToggle(),
+      ),
+    ),
+  );
+}
+
 /** Confirm an address from `#verify=<token>`. */
 async function showVerify(token: string): Promise<void> {
   renderRoot(
@@ -422,6 +615,12 @@ async function boot(): Promise<void> {
   const verifyMatch = /^#verify=(.+)$/.exec(hash);
   if (verifyMatch) {
     await showVerify(decodeURIComponent(verifyMatch[1]!));
+    return;
+  }
+
+  const resetMatch = /^#reset=(.+)$/.exec(hash);
+  if (resetMatch) {
+    showReset(decodeURIComponent(resetMatch[1]!));
     return;
   }
 
