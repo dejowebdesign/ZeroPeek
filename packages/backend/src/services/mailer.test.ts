@@ -49,11 +49,43 @@ describe('verificationEmail', () => {
     ttlHours: 24,
   });
 
-  it('names the recipient, the link and the validity window', () => {
-    expect(message.subject).toContain('ZeroPeek');
+  it('greets, links and states the validity window in German', () => {
+    expect(message.subject).toBe('Bestätige dein ZeroPeek-Konto');
+    expect(message.text).toContain('Hallo Maya,');
+    expect(message.text).toContain('willkommen bei ZeroPeek');
+    expect(message.text).toContain(
+      'Der Link ist 24 Stunden gültig und kann nur einmal verwendet werden.',
+    );
     expect(message.text).toContain('https://quiz.example.com/auth.html#verify=abc123');
-    expect(message.text).toContain('24 hours');
+    expect(message.html).toContain('Bestätige dein Konto');
+    expect(message.html).toContain('>E-Mail-Adresse bestätigen</a>');
+    expect(message.html).toContain('Oder kopiere diesen Link in deinen Browser');
     expect(message.html).toContain('https://quiz.example.com/auth.html#verify=abc123');
+  });
+
+  it('interpolates a changed TTL and a custom username dynamically', () => {
+    const other = verificationEmail({
+      username: 'Jonas',
+      verifyUrl: 'https://quiz.example.com/auth.html#verify=xyz',
+      ttlHours: 12,
+    });
+    expect(other.text).toContain('Hallo Jonas,');
+    expect(other.text).toContain('Der Link ist 12 Stunden gültig');
+    expect(other.html).toContain('<p>Hallo Jonas,</p>');
+  });
+
+  it('leaves no English template fragments behind', () => {
+    const blob = `${message.subject}\n${message.text}\n${message.html}`;
+    for (const english of [
+      'Confirm',
+      'Hi Maya',
+      'welcome to ZeroPeek',
+      'used once',
+      'valid for',
+      'This message was sent',
+    ]) {
+      expect(blob).not.toContain(english);
+    }
   });
 
   it('escapes a display name so it cannot inject markup', () => {
@@ -74,12 +106,46 @@ describe('resetEmail (Phase 6.20)', () => {
     ttlMinutes: 60,
   });
 
-  it('names the recipient, the link, the window and the single use', () => {
-    expect(message.subject).toContain('ZeroPeek');
+  it('greets, links and states the window and single use in German', () => {
+    expect(message.subject).toBe('Setze dein ZeroPeek-Passwort zurück');
+    expect(message.text).toContain('Hallo Maya,');
+    expect(message.text).toContain(
+      'jemand hat für dein ZeroPeek-Konto ein neues Passwort angefordert',
+    );
+    expect(message.text).toContain(
+      'Der Link ist 60 Minuten gültig und kann nur einmal verwendet werden.',
+    );
+    expect(message.text).toContain('dein Passwort bleibt unverändert');
     expect(message.text).toContain('https://quiz.example.com/auth.html#reset=abc123');
-    expect(message.text).toContain('60 minutes');
-    expect(message.text).toContain('used once');
+    expect(message.html).toContain('Passwort zurücksetzen');
+    expect(message.html).toContain('>Neues Passwort festlegen</a>');
+    expect(message.html).toContain('Oder kopiere diesen Link in deinen Browser');
     expect(message.html).toContain('https://quiz.example.com/auth.html#reset=abc123');
+  });
+
+  it('interpolates a changed TTL and a custom username dynamically', () => {
+    const other = resetEmail({
+      username: 'Jonas',
+      resetUrl: 'https://quiz.example.com/auth.html#reset=xyz',
+      ttlMinutes: 15,
+    });
+    expect(other.text).toContain('Hallo Jonas,');
+    expect(other.text).toContain('Der Link ist 15 Minuten gültig');
+    expect(other.html).toContain('<p>Hallo Jonas,</p>');
+  });
+
+  it('leaves no English template fragments behind', () => {
+    const blob = `${message.subject}\n${message.text}\n${message.html}`;
+    for (const english of [
+      'Reset your',
+      'Hi Maya',
+      'Choose a new',
+      'used once',
+      'valid for',
+      'This message was sent',
+    ]) {
+      expect(blob).not.toContain(english);
+    }
   });
 
   it('escapes a display name so it cannot inject markup', () => {
@@ -102,6 +168,9 @@ describe('resetEmail (Phase 6.20)', () => {
     for (const html of [verification.html, message.html]) {
       expect(html).toContain('ZeroPeek');
       expect(html).toContain('letter-spacing:0.14em');
+      expect(html).toContain(
+        'Diese Nachricht wurde auf ZeroPeek angefordert. Falls du sie nicht angefordert hast, ignoriere sie einfach.',
+      );
     }
   });
 });

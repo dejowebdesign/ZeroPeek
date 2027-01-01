@@ -17,7 +17,8 @@
  * Every message shares one plain, client-friendly shell – the ZeroPeek wordmark
  * line, the content block, a large action link and a footer – so verification
  * and reset e-mails look like the same product without needing images or CSS
- * support from the recipient's client.
+ * support from the recipient's client. All recipient-facing wording (subjects,
+ * bodies, button labels and the shared footer) is German.
  */
 
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -66,7 +67,7 @@ function emailShell(
     `<h1 style="margin:0 0 12px;font-size:20px;">${escapeHtml(title)}</h1>`,
     bodyHtml,
     `<p style="margin:24px 0;"><a href="${escapeHtml(action.url)}" style="display:inline-block;padding:10px 18px;background:#5b6ee8;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(action.label)}</a></p>`,
-    '<p style="margin:24px 0 0;font-size:12px;color:#667085;">This message was sent because it was requested on ZeroPeek. If you did not request it, you can ignore it.</p>',
+    '<p style="margin:24px 0 0;font-size:12px;color:#667085;">Diese Nachricht wurde auf ZeroPeek angefordert. Falls du sie nicht angefordert hast, ignoriere sie einfach.</p>',
     '</div>',
   ].join('\n');
 }
@@ -129,8 +130,8 @@ export function createMailer(config: AppConfig): Mailer {
 
 /**
  * The verification e-mail. Kept as its own function so the wording lives in one
- * place and the link is never duplicated across call sites. The wording is the
- * Phase 6.3 one; since Phase 6.20 only the visual shell around it is shared.
+ * place and the link is never duplicated across call sites. German wording;
+ * since Phase 6.20 the visual shell around it is shared with the reset mail.
  */
 export function verificationEmail(input: {
   username: string;
@@ -140,28 +141,28 @@ export function verificationEmail(input: {
   const name = input.username;
   const url = input.verifyUrl;
   const hours = input.ttlHours;
-  const subject = 'Confirm your ZeroPeek account';
+  const subject = 'Bestätige dein ZeroPeek-Konto';
   const text = [
-    `Hi ${name},`,
+    `Hallo ${name},`,
     '',
-    'welcome to ZeroPeek! Please confirm your e-mail address to activate your account:',
+    'willkommen bei ZeroPeek! Bitte bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren:',
     '',
     url,
     '',
-    `The link is valid for ${hours} hours and can be used once.`,
-    'If you did not create an account, you can ignore this message.',
+    `Der Link ist ${hours} Stunden gültig und kann nur einmal verwendet werden.`,
+    'Falls du kein Konto angelegt hast, ignoriere diese Nachricht einfach.',
     '',
     '— ZeroPeek',
   ].join('\n');
   const html = emailShell(
-    'Confirm your account',
+    'Bestätige dein Konto',
     [
-      `<p>Hi ${escapeHtml(name)},</p>`,
-      '<p>welcome to ZeroPeek! Please confirm your e-mail address to activate your account.</p>',
-      `<p style="margin:0;font-size:13px;word-break:break-all;">Or copy this link into your browser:<br>${escapeHtml(url)}</p>`,
-      `<p style="margin:16px 0 0;font-size:13px;">The link is valid for ${hours} hours and can be used once.</p>`,
+      `<p>Hallo ${escapeHtml(name)},</p>`,
+      '<p>willkommen bei ZeroPeek! Bitte bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.</p>',
+      `<p style="margin:0;font-size:13px;word-break:break-all;">Oder kopiere diesen Link in deinen Browser:<br>${escapeHtml(url)}</p>`,
+      `<p style="margin:16px 0 0;font-size:13px;">Der Link ist ${hours} Stunden gültig und kann nur einmal verwendet werden.</p>`,
     ].join('\n'),
-    { label: 'Confirm my account', url },
+    { label: 'E-Mail-Adresse bestätigen', url },
   );
   return { subject, text, html };
 }
@@ -180,29 +181,29 @@ export function resetEmail(input: { username: string; resetUrl: string; ttlMinut
   const name = input.username;
   const url = input.resetUrl;
   const minutes = input.ttlMinutes;
-  const subject = 'Reset your ZeroPeek password';
+  const subject = 'Setze dein ZeroPeek-Passwort zurück';
   const text = [
-    `Hi ${name},`,
+    `Hallo ${name},`,
     '',
-    'someone asked to reset the password of your ZeroPeek account. Choose a new password with this link:',
+    'jemand hat für dein ZeroPeek-Konto ein neues Passwort angefordert. Lege mit diesem Link ein neues Passwort fest:',
     '',
     url,
     '',
-    `The link is valid for ${minutes} minutes and can be used once.`,
-    'If you did not request a password reset, you can ignore this message – your password stays unchanged.',
+    `Der Link ist ${minutes} Minuten gültig und kann nur einmal verwendet werden.`,
+    'Falls du kein neues Passwort angefordert hast, ignoriere diese Nachricht – dein Passwort bleibt unverändert.',
     '',
     '— ZeroPeek',
   ].join('\n');
   const html = emailShell(
-    'Reset your password',
+    'Passwort zurücksetzen',
     [
-      `<p>Hi ${escapeHtml(name)},</p>`,
-      '<p>someone asked to reset the password of your ZeroPeek account. Choose a new password with the button below.</p>',
-      `<p style="margin:0;font-size:13px;word-break:break-all;">Or copy this link into your browser:<br>${escapeHtml(url)}</p>`,
-      `<p style="margin:16px 0 0;font-size:13px;">The link is valid for ${minutes} minutes and can be used once.<br>`,
-      'If you did not request a password reset, your password stays unchanged.</p>',
+      `<p>Hallo ${escapeHtml(name)},</p>`,
+      '<p>jemand hat für dein ZeroPeek-Konto ein neues Passwort angefordert. Lege mit der Schaltfläche unten ein neues Passwort fest.</p>',
+      `<p style="margin:0;font-size:13px;word-break:break-all;">Oder kopiere diesen Link in deinen Browser:<br>${escapeHtml(url)}</p>`,
+      `<p style="margin:16px 0 0;font-size:13px;">Der Link ist ${minutes} Minuten gültig und kann nur einmal verwendet werden.<br>`,
+      'Falls du kein neues Passwort angefordert hast, ignoriere diese Nachricht – dein Passwort bleibt unverändert.</p>',
     ].join('\n'),
-    { label: 'Choose a new password', url },
+    { label: 'Neues Passwort festlegen', url },
   );
   return { subject, text, html };
 }
